@@ -58,15 +58,22 @@ class Oznamy_GDocs_Renderer
             }
 
             $paragraph = $element['paragraph'];
+            $inner = $this->render_paragraph_inner($paragraph);
+
+            // Blank paragraphs are layout, not content: they never produce output and do not split a list.
+            if ($this->is_blank_html($inner)) {
+                continue;
+            }
+
             $bullet = $paragraph['bullet'] ?? null;
 
             if (is_array($bullet)) {
-                $html .= $this->render_list_item($paragraph, $bullet, $context, $list_stack);
+                $html .= $this->render_list_item($paragraph, $bullet, $inner, $context, $list_stack);
                 continue;
             }
 
             $html .= $this->close_all_lists($list_stack);
-            $html .= $this->render_paragraph($paragraph, $context);
+            $html .= $this->render_paragraph($paragraph, $inner);
         }
 
         $html .= $this->close_all_lists($list_stack);
@@ -77,11 +84,12 @@ class Oznamy_GDocs_Renderer
     /**
      * @param array<string, mixed> $paragraph
      * @param array<string, mixed> $bullet
+     * @param string $inner Already rendered, non-blank paragraph content.
      * @param array<string, mixed> $context
      * @param array<int, array<string, mixed>> $list_stack
      * @return string
      */
-    private function render_list_item($paragraph, $bullet, $context, &$list_stack)
+    private function render_list_item($paragraph, $bullet, $inner, $context, &$list_stack)
     {
         $list_id = (string) ($bullet['listId'] ?? '');
         $nesting_level = (int) ($bullet['nestingLevel'] ?? 0);
@@ -116,7 +124,6 @@ class Oznamy_GDocs_Renderer
 
         $paragraph_style = is_array($paragraph['paragraphStyle'] ?? null) ? $paragraph['paragraphStyle'] : array();
         $style = $this->build_paragraph_style($paragraph_style, true);
-        $inner = $this->render_paragraph_inner($paragraph, $context);
 
         if ('' === $style) {
             $html .= $inner;
@@ -129,16 +136,11 @@ class Oznamy_GDocs_Renderer
 
     /**
      * @param array<string, mixed> $paragraph
-     * @param array<string, mixed> $context
+     * @param string $inner Already rendered, non-blank paragraph content.
      * @return string
      */
-    private function render_paragraph($paragraph, $context)
+    private function render_paragraph($paragraph, $inner)
     {
-        $inner = $this->render_paragraph_inner($paragraph, $context);
-        if ('' === trim(strip_tags($inner))) {
-            return '<p><br></p>';
-        }
-
         $paragraph_style = is_array($paragraph['paragraphStyle'] ?? null) ? $paragraph['paragraphStyle'] : array();
         $tag = $this->resolve_paragraph_tag($paragraph_style);
         $style = $this->build_paragraph_style($paragraph_style);
@@ -147,50 +149,120 @@ class Oznamy_GDocs_Renderer
     }
 
     /**
+     * Render the text of one paragraph.
+     *
+     * Line breaks are normalised here so Docs layout never turns into empty lines: the newline that
+     * terminates every paragraph is not a break, and leading, trailing or repeated Shift+Enter breaks collapse.
+     *
      * @param array<string, mixed> $paragraph
-     * @param array<string, mixed> $context
      * @return string
      */
-    private function render_paragraph_inner($paragraph, $context)
+    private function render_paragraph_inner($paragraph)
     {
-        $html = '';
+        $items = array();
         $elements = is_array($paragraph['elements'] ?? null) ? $paragraph['elements'] : array();
 
         foreach ($elements as $element) {
-            if (! is_array($element)) {
+            // Inline images embedded directly in Google Docs text are intentionally ignored.
+            // The plugin keeps gallery images in the Drive folder separate from document body content.
+            if (! is_array($element) || empty($element['textRun']) || ! is_array($element['textRun'])) {
                 continue;
             }
 
-            if (! empty($element['textRun']) && is_array($element['textRun'])) {
-                $html .= $this->render_text_run($element['textRun']);
-                continue;
-            }
+            $content = $this->strip_placeholder_chars((string) ($element['textRun']['content'] ?? ''));
+            $content = preg_replace('/\r\n|[\r\x{000B}\x{000C}\x{0085}\x{2028}\x{2029}]/u', "\n", $content);
+            $text_style = is_array($element['textRun']['textStyle'] ?? null) ? $element['textRun']['textStyle'] : array();
 
-            if (! empty($element['inlineObjectElement']) && is_array($element['inlineObjectElement'])) {
-                $html .= $this->render_inline_object($element['inlineObjectElement'], $context);
+            foreach (explode("\n", (string) $content) as $index => $part) {
+                if ($index > 0) {
+                    $items[] = array('break' => true);
+                }
+                if ('' !== $part) {
+                    $items[] = array('text' => $part, 'style' => $text_style);
+                }
             }
+        }
+
+        $html = '';
+        foreach ($this->normalize_line_breaks($items) as $item) {
+            $html .= isset($item['break']) ? '<br>' : $this->render_text($item['text'], $item['style']);
         }
 
         return $html;
     }
 
     /**
-     * @param array<string, mixed> $text_run
-     * @return string
+     * Drop leading and trailing breaks and collapse repeated ones, ignoring whitespace-only text between them.
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @return array<int, array<string, mixed>>
      */
-    private function render_text_run($text_run)
+    private function normalize_line_breaks($items)
     {
-        $content = (string) ($text_run['content'] ?? '');
-        $content = $this->strip_placeholder_chars($content);
-        if ('' === $content) {
-            return '';
+        $output = array();
+
+        foreach ($items as $item) {
+            if (! isset($item['break'])) {
+                $output[] = $item;
+                continue;
+            }
+
+            $whitespace = array();
+            while ($output) {
+                $last = end($output);
+                if (! isset($last['text']) || ! $this->is_blank_text($last['text'])) {
+                    break;
+                }
+                $whitespace[] = array_pop($output);
+            }
+
+            $previous = end($output);
+            if (false === $previous || isset($previous['break'])) {
+                continue;
+            }
+
+            $output = array_merge($output, array_reverse($whitespace));
+            $output[] = $item;
         }
 
+        while ($output) {
+            $last = end($output);
+            if (isset($last['text']) && ! $this->is_blank_text($last['text'])) {
+                break;
+            }
+            array_pop($output);
+        }
+
+        return $output;
+    }
+
+    /**
+     * @param string $text
+     * @return bool
+     */
+    private function is_blank_text($text)
+    {
+        return '' === preg_replace('/[\s\x{00A0}\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]+/u', '', (string) $text);
+    }
+
+    /**
+     * @param string $html
+     * @return bool
+     */
+    private function is_blank_html($html)
+    {
+        return $this->is_blank_text(html_entity_decode(strip_tags((string) $html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /**
+     * @param string $content
+     * @param array<string, mixed> $text_style
+     * @return string
+     */
+    private function render_text($content, $text_style)
+    {
         $content = esc_html($content);
         $content = str_replace("\t", '<span class="oznamy-tab" aria-hidden="true"></span>', $content);
-        $content = str_replace("\n", '<br>', $content);
-
-        $text_style = is_array($text_run['textStyle'] ?? null) ? $text_run['textStyle'] : array();
 
         if (! empty($text_style['link']['url'])) {
             $url = esc_url_raw((string) $text_style['link']['url']);
@@ -217,13 +289,14 @@ class Oznamy_GDocs_Renderer
     }
 
     /**
+     * Only semantic emphasis is carried over; colour, size and spacing come from the site's CSS.
+     *
      * @param string $content
      * @param array<string, mixed> $text_style
      * @return string
      */
     private function wrap_text_runs($content, $text_style)
     {
-        $style = $this->build_text_style($text_style);
         $open = '';
         $close = '';
 
@@ -247,19 +320,7 @@ class Oznamy_GDocs_Renderer
             $close = '</span>' . $close;
         }
 
-        return '<span' . $this->format_attrs(array('style' => $style)) . '>' . $open . $content . $close . '</span>';
-    }
-
-    /**
-     * @param array<string, mixed> $inline_object_element
-     * @param array<string, mixed> $context
-     * @return string
-     */
-    private function render_inline_object($inline_object_element, $context)
-    {
-        // Inline images embedded directly in Google Docs text are intentionally ignored.
-        // The plugin keeps gallery images in the Drive folder separate from document body content.
-        return '';
+        return $open . $content . $close;
     }
 
     /**
@@ -314,6 +375,9 @@ class Oznamy_GDocs_Renderer
     }
 
     /**
+     * Only alignment and indentation are carried over from Docs: centred (and right-aligned) text stays,
+     * justified or start-aligned text uses the site default. Line height and spacing come from the site's CSS.
+     *
      * @param array<string, mixed> $paragraph_style
      * @return string
      */
@@ -321,22 +385,13 @@ class Oznamy_GDocs_Renderer
     {
         $styles = array();
 
-        $alignment = strtoupper((string) ($paragraph_style['alignment'] ?? ''));
         $alignment_map = array(
-            'START' => 'left',
             'CENTER' => 'center',
             'END' => 'right',
-            'JUSTIFIED' => 'justify',
         );
+        $alignment = strtoupper((string) ($paragraph_style['alignment'] ?? ''));
         if (isset($alignment_map[$alignment])) {
             $styles[] = 'text-align:' . $alignment_map[$alignment];
-        }
-
-        if (isset($paragraph_style['lineSpacing']) && is_numeric($paragraph_style['lineSpacing'])) {
-            $line_height = ((float) $paragraph_style['lineSpacing']) / 100;
-            if ($line_height > 0) {
-                $styles[] = 'line-height:' . rtrim(rtrim(sprintf('%.3f', $line_height), '0'), '.');
-            }
         }
 
         if (! $for_list_item) {
@@ -353,42 +408,6 @@ class Oznamy_GDocs_Renderer
             $text_indent = $this->dimension_to_pt($paragraph_style['indentFirstLine'] ?? null);
             if (null !== $text_indent) {
                 $styles[] = 'text-indent:' . $text_indent;
-            }
-
-            $space_top = $this->dimension_to_pt($paragraph_style['spaceAbove'] ?? null);
-            if (null !== $space_top) {
-                $styles[] = 'margin-top:' . $space_top;
-            }
-
-            $space_bottom = $this->dimension_to_pt($paragraph_style['spaceBelow'] ?? null);
-            if (null !== $space_bottom) {
-                $styles[] = 'margin-bottom:' . $space_bottom;
-            }
-        }
-
-        return implode(';', $styles);
-    }
-
-    /**
-     * @param array<string, mixed> $text_style
-     * @return string
-     */
-    private function build_text_style($text_style)
-    {
-        $styles = array();
-
-        if (! empty($text_style['foregroundColor']['color']['rgbColor'])) {
-            $rgb = $this->rgb_to_css($text_style['foregroundColor']['color']['rgbColor']);
-            if (null !== $rgb) {
-                $styles[] = 'color:' . $rgb;
-            }
-        }
-
-        if (! empty($text_style['fontSize']['magnitude']) && ! empty($text_style['fontSize']['unit'])) {
-            $size = (float) $text_style['fontSize']['magnitude'];
-            $unit = strtolower((string) $text_style['fontSize']['unit']);
-            if ($size > 0 && in_array($unit, array('pt', 'px', 'em', 'rem'), true)) {
-                $styles[] = 'font-size:' . $size . $unit;
             }
         }
 
@@ -469,27 +488,6 @@ class Oznamy_GDocs_Renderer
         }
 
         return $magnitude . $unit;
-    }
-
-    /**
-     * @param array<string, mixed> $rgb
-     * @return string|null
-     */
-    private function rgb_to_css($rgb)
-    {
-        $r = isset($rgb['red']) ? (float) $rgb['red'] : null;
-        $g = isset($rgb['green']) ? (float) $rgb['green'] : null;
-        $b = isset($rgb['blue']) ? (float) $rgb['blue'] : null;
-
-        if (null === $r || null === $g || null === $b) {
-            return null;
-        }
-
-        $rr = max(0, min(255, (int) round($r * 255)));
-        $gg = max(0, min(255, (int) round($g * 255)));
-        $bb = max(0, min(255, (int) round($b * 255)));
-
-        return sprintf('#%02x%02x%02x', $rr, $gg, $bb);
     }
 
     /**

@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Farské oznamy
  * Description: Automatically fetches parish announcements and Mass intentions from Google Docs.
- * Version:     1.138.0
+ * Version:     1.141.0
  * Requires at least: 5.9
  * Requires PHP: 7.0
  * Author:      Mikulas Polak
@@ -11,6 +11,9 @@
  * Text Domain: oznamy-gdocs
  *
  * Changelog:
+ *   1.141.0 - Release package generated.
+ *   1.140.0 - Release package generated.
+ *   1.139.0 - Announcement text no longer takes colour, font size, line height or spacing from Google Docs (CSS owns them); justified text is left-aligned, centred text stays; empty lines are removed; numbered announcement headings are upper-cased; cached announcement text is rebuilt on upgrade.
  *   1.138.0 - Release package generated.
  *   1.137.0 - Release package generated.
  *   1.136.0 - Release package generated.
@@ -159,8 +162,8 @@ if (! defined('ABSPATH')) {
 
 define('OZNAMY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OZNAMY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('OZNAMY_VERSION', '1.138.0');
-define('OZNAMY_DB_VERSION', '1.138.0');
+define('OZNAMY_VERSION', '1.141.0');
+define('OZNAMY_DB_VERSION', '1.141.0');
 define('OZNAMY_OPTION_KEY', 'oznamy_settings');
 define('OZNAMY_CACHE_KEY_PREFIX', 'oznamy_cache_');
 define('OZNAMY_HISTORY_KEY', 'oznamy_sync_history');
@@ -186,7 +189,10 @@ function oznamy_check_version()
 function oznamy_run_upgrade($installed_version)
 {
     $purge_gallery_markup = version_compare((string) $installed_version, '1.132.0', '<');
-    $purge_shortcode_pages_cache = $purge_gallery_markup || version_compare((string) $installed_version, '1.92.0', '<');
+    $purge_text_content = version_compare((string) $installed_version, '1.139.0', '<');
+    $purge_shortcode_pages_cache = $purge_gallery_markup
+        || $purge_text_content
+        || version_compare((string) $installed_version, '1.92.0', '<');
     $purge_legacy_image_cache = version_compare((string) $installed_version, '1.66.0', '<');
 
     if (version_compare((string) $installed_version, '1.4.0', '<')) {
@@ -250,6 +256,12 @@ function oznamy_run_upgrade($installed_version)
         Oznamy_Load_Health::migrate_legacy_issues();
     }
 
+    if ($purge_text_content) {
+        // Announcement text is now rendered without Google Docs colours, sizes and empty lines,
+        // so cached HTML in the old format (including stale fallbacks) must not be served.
+        oznamy_purge_text_content_cache();
+    }
+
     update_option('oznamy_db_version', OZNAMY_DB_VERSION, false);
 
     if ($purge_shortcode_pages_cache && class_exists('Oznamy_Shortcode')) {
@@ -257,6 +269,36 @@ function oznamy_run_upgrade($installed_version)
             Oznamy_Shortcode::purge_shortcode_pages_cache();
         } else {
             add_action('wp_loaded', array('Oznamy_Shortcode', 'purge_shortcode_pages_cache'), 20);
+        }
+    }
+}
+
+/**
+ * Drop cached announcement text (transients and stale fallbacks) so it is rebuilt in the current format.
+ * Image galleries and Mass intentions keep their own caches.
+ */
+function oznamy_purge_text_content_cache()
+{
+    global $wpdb;
+
+    $names = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT option_name FROM {$wpdb->options}
+             WHERE (option_name LIKE %s OR option_name LIKE %s)
+               AND option_name NOT LIKE %s
+               AND option_name NOT LIKE %s",
+            $wpdb->esc_like('_transient_oznamy_cache_') . '%',
+            $wpdb->esc_like('oznamy_stale_') . '%',
+            '%images%',
+            '%intentions%'
+        )
+    );
+
+    foreach ((array) $names as $name) {
+        if (0 === strpos($name, '_transient_')) {
+            delete_transient(substr($name, strlen('_transient_')));
+        } else {
+            delete_option($name);
         }
     }
 }

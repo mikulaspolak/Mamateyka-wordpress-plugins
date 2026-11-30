@@ -525,6 +525,10 @@ class Oznamy_GDrive_Client
         $invalid_folders = array();
         foreach ($files as $file) {
             $name = (string) ($file['name'] ?? '');
+            // Folders unrelated to announcements (e.g. "Archív") are allowed and ignored.
+            if (0 !== stripos(trim($name), 'Oznamy')) {
+                continue;
+            }
             $validation = $this->validate_announcement_folder_name($name);
             if ($validation['valid']) {
                 $valid_folders[] = array(

@@ -382,7 +382,10 @@ class Oznamy_Shortcode
         if (false === $nodes) {
             return $html;
         }
-        $nodes = self::trim_empty_edge_nodes($nodes);
+        // Blank nodes (empty paragraphs, whitespace, comments) are layout noise; spacing comes from CSS.
+        $nodes = array_values(array_filter($nodes, static function ($node) {
+            return ! self::is_blank_node($node);
+        }));
 
         $node_texts = array();
         $section_headings = array();
@@ -401,6 +404,9 @@ class Oznamy_Shortcode
         }
 
         $intro_nodes = self::get_modern_intro_nodes($nodes, $node_texts, $section_headings);
+        $top_title_index = false === $intro_nodes
+            ? self::get_modern_top_title_index($nodes, $section_headings, $calendar_heading_index)
+            : false;
         $output = '';
         $section_open = false;
         $found_section = false;
@@ -417,16 +423,12 @@ class Oznamy_Shortcode
 
             $node = $nodes[$index];
 
-            // Hidden title/date can leave a blank paragraph at the very top.
-            if ('' === $output && self::is_blank_node($node)) {
-                ++$index;
-                continue;
-            }
-
             if (false !== $intro_nodes && $index === $intro_nodes['title']) {
                 $node = '<div class="oznamy-modern-intro-title">' . $node . '</div>';
             } elseif (false !== $intro_nodes && $index === $intro_nodes['date']) {
                 $node = '<div class="oznamy-modern-intro-date">' . $node . '</div>';
+            } elseif ($index === $top_title_index) {
+                $node = '<div class="oznamy-modern-top-title">' . $node . '</div>';
             }
 
             $calendar_end = $index;
@@ -454,9 +456,6 @@ class Oznamy_Shortcode
                     $section_open = true;
                     $node = self::format_modern_section_heading($node, $section_heading);
                 }
-            } elseif ($section_open && self::is_empty_paragraph($node)) {
-                ++$index;
-                continue;
             }
 
             $output .= $node;
@@ -467,7 +466,7 @@ class Oznamy_Shortcode
             $output .= '</div>';
         }
 
-        return $found_section || false !== $intro_nodes ? trim($output) : $html;
+        return trim($found_section || false !== $intro_nodes ? $output : implode('', $nodes));
     }
 
     /**
@@ -841,7 +840,7 @@ class Oznamy_Shortcode
             return $node;
         }
 
-        $title = self::remove_modern_heading_prefix($parts[2], $heading['number'], $heading['separator']);
+        $title = self::remove_modern_heading_prefix($parts[2], $heading['number'], $heading['separator'], true);
         if (false === $title) {
             return $node;
         }
@@ -860,9 +859,10 @@ class Oznamy_Shortcode
      * @param string $html
      * @param string $number
      * @param string $separator
+     * @param bool $uppercase Convert the remaining title text to upper case (text only, never markup).
      * @return string|false
      */
-    private static function remove_modern_heading_prefix($html, $number, $separator)
+    private static function remove_modern_heading_prefix($html, $number, $separator, $uppercase = false)
     {
         $tokens = wp_html_split($html);
         if (! is_array($tokens)) {
@@ -918,6 +918,10 @@ class Oznamy_Shortcode
                 }
             }
 
+            if ($uppercase && function_exists('mb_strtoupper')) {
+                $remaining = mb_strtoupper($remaining, 'UTF-8');
+            }
+
             $output .= esc_html($remaining);
         }
 
@@ -929,21 +933,34 @@ class Oznamy_Shortcode
     }
 
     /**
-     * Drop blank paragraphs and whitespace-only nodes at the start and end of the document.
+     * Find a lone title at the very top of the document, before the calendar and the first numbered section.
+     * Only a centred paragraph or a real heading qualifies, so ordinary introductory text is left alone.
      *
-     * @param array<int, string> $nodes
-     * @return array<int, string>
+     * @param array<int, string> $nodes Blank nodes already removed.
+     * @param array<int, array<string, string>|false> $section_headings
+     * @param int|false $calendar_heading_index
+     * @return int|false
      */
-    private static function trim_empty_edge_nodes($nodes)
+    private static function get_modern_top_title_index($nodes, $section_headings, $calendar_heading_index)
     {
-        while ($nodes && self::is_blank_node(reset($nodes))) {
-            array_shift($nodes);
-        }
-        while ($nodes && self::is_blank_node(end($nodes))) {
-            array_pop($nodes);
+        foreach ($nodes as $index => $node) {
+            if (false !== ($section_headings[$index] ?? false)) {
+                return false;
+            }
+            if (false !== $calendar_heading_index && $index >= $calendar_heading_index) {
+                return false;
+            }
+            if (! preg_match('/^<(p|h[1-6])\b([^>]*)>/i', $node, $tag)) {
+                return false;
+            }
+
+            $is_heading = 'h' === strtolower($tag[1][0]);
+            $is_centered = (bool) preg_match('/text-align\s*:\s*center/i', $tag[2]);
+
+            return $is_heading || $is_centered ? $index : false;
         }
 
-        return array_values($nodes);
+        return false;
     }
 
     /**

@@ -400,6 +400,48 @@
   font-weight: 400 !important;
 }
 
+/* Lone title at the top of the document (e.g. "FARSKÉ OZNAMY - 1. ADVENTNÁ NEDEĽA"); size and colour come from here, not from Google Docs. */
+.oznamy-content.oznamy-modern .oznamy-modern-top-title {
+  margin: 0 0 1rem;
+  font-size: 1.25em;
+  text-align: center;
+}
+
+.oznamy-content.oznamy-modern .oznamy-modern-top-title,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title * {
+  color: #537891 !important;
+  font-weight: 700;
+}
+
+.oznamy-content.oznamy-modern .oznamy-modern-top-title * {
+  font-size: inherit !important;
+}
+
+.oznamy-content.oznamy-modern .oznamy-modern-top-title p,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title h1,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title h2,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title h3,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title h4,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title h5,
+.oznamy-content.oznamy-modern .oznamy-modern-top-title h6 {
+  margin: 0;
+  line-height: 1.35;
+  text-align: center !important;
+}
+
+/* Safety net for cached or legacy markup that still carries Google Docs sizing; fresh markup has none of these. */
+.oznamy-content.oznamy-modern [style*="font-size"] {
+  font-size: inherit !important;
+}
+
+.oznamy-content.oznamy-modern [style*="line-height"] {
+  line-height: inherit !important;
+}
+
+.oznamy-content.oznamy-modern [style*="justify"] {
+  text-align: left !important;
+}
+
 .oznamy-content.oznamy-modern .oznamy-modern-section > :first-child {
   margin-top: 0;
 }

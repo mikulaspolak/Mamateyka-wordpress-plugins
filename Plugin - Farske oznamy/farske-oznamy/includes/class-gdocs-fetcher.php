@@ -53,22 +53,23 @@ class Oznamy_GDocs_Fetcher
 
     /**
      * CSS allowlist for inline styles produced by Docs renderer.
+     * Colour, font size, line height and paragraph spacing are intentionally absent: the site's CSS owns them.
      */
     const ALLOWED_STYLE_PROPERTIES = array(
-        'color',
-        'font-size',
         'font-weight',
         'font-style',
         'text-decoration',
         'text-align',
         'margin-left',
         'margin-right',
-        'margin-top',
-        'margin-bottom',
         'text-indent',
         'list-style-type',
-        'line-height',
     );
+
+    /**
+     * Alignments that survive sanitisation; justified, start and left text use the site default.
+     */
+    const ALLOWED_TEXT_ALIGNMENTS = array('center', 'right');
 
     private $client;
 
@@ -168,6 +169,7 @@ class Oznamy_GDocs_Fetcher
 
         $html = wp_kses($html, self::ALLOWED_TAGS);
         $html = $this->sanitize_inline_styles($html);
+        $html = $this->remove_blank_blocks($html);
         $html = $this->remove_preface_parish_title_and_date($html);
 
         // Normalise excess blank lines.
@@ -252,12 +254,49 @@ class Oznamy_GDocs_Fetcher
     }
 
     /**
+     * Remove empty paragraphs, headings, list items and lists, plus stray line breaks, so that the
+     * document never produces empty lines. Applies to both the Docs API and the legacy export path.
+     */
+    private function remove_blank_blocks($html)
+    {
+        $html = (string) $html;
+        $inline_close = '(?:\s*<\/(?:span|strong|b|em|i|u|a)>)*';
+        $inline_open = '(?:\s*<(?:span|strong|b|em|i|u|a)\b[^>]*>)*';
+        $block_tags = '(?:p|h[1-6]|li|div|td|th)';
+        $blank_content = '(?:\s|&nbsp;|&#0*160;|&#x0*a0;|[\x{00A0}\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]|<(?!\/?(?:p|h[1-6]|li|ul|ol|div|table|thead|tbody|tr|td|th)\b)[^>]*>)*+';
+
+        // A failed regex (invalid UTF-8, backtrack limit) must never wipe the document: keep the previous value.
+        $replace = static function ($pattern, $replacement, $subject) {
+            $result = preg_replace($pattern, $replacement, $subject);
+
+            return is_string($result) ? $result : $subject;
+        };
+
+        // Trailing breaks, leading breaks, and runs of breaks.
+        $html = $replace('/(?:\s*<br\s*\/?>)+(?=' . $inline_close . '\s*<\/' . $block_tags . '>)/i', '', $html);
+        $html = $replace('/(<' . $block_tags . '\b[^>]*>' . $inline_open . ')(?:\s*<br\s*\/?>)+/i', '$1', $html);
+        $html = $replace('/(<br\s*\/?>)(?:\s*<br\s*\/?>)+/i', '$1', $html);
+
+        // Removing a blank item can leave its list (and the item holding that list) blank, so repeat.
+        for ($pass = 0; $pass < 5; ++$pass) {
+            $cleaned = $replace('/<(p|h[1-6]|li)\b[^>]*>' . $blank_content . '<\/\1\s*>/iu', '', $html);
+            $cleaned = $replace('/<(ul|ol)\b[^>]*>\s*<\/\1\s*>/i', '', $cleaned);
+            if ($cleaned === $html) {
+                break;
+            }
+            $html = $cleaned;
+        }
+
+        return $html;
+    }
+
+    /**
      * Remove style declarations that are not in the allowlist.
      */
     private function sanitize_inline_styles($html)
     {
         return preg_replace_callback(
-            '/style\s*=\s*"([^"]*)"/i',
+            '/\s*style\s*=\s*"([^"]*)"/i',
             function ($matches) {
                 $raw = (string) ($matches[1] ?? '');
                 $parts = explode(';', $raw);
@@ -277,6 +316,10 @@ class Oznamy_GDocs_Fetcher
                         continue;
                     }
 
+                    if ('text-align' === $name && ! in_array(strtolower($value), self::ALLOWED_TEXT_ALIGNMENTS, true)) {
+                        continue;
+                    }
+
                     if (preg_match('/expression|javascript:|url\s*\(/i', $value)) {
                         continue;
                     }
@@ -288,7 +331,7 @@ class Oznamy_GDocs_Fetcher
                     return '';
                 }
 
-                return 'style="' . esc_attr(implode(';', $safe)) . '"';
+                return ' style="' . esc_attr(implode(';', $safe)) . '"';
             },
             (string) $html
         );
