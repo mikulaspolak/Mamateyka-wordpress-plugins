@@ -245,7 +245,7 @@ class Oznamy_Shortcode
         $html = self::fetch_content($render_mode);
 
         if (is_wp_error($html)) {
-            Oznamy_Load_Health::record_issue('announcements', $html->get_error_message());
+            Oznamy_Load_Health::record_wp_error('announcements', $html);
             error_log('[Oznamy] Shortcode error: ' . $html->get_error_message());
 
             // Serve stale content from a previous successful fetch if available.
@@ -1029,12 +1029,12 @@ class Oznamy_Shortcode
             self::prevent_page_cache_for_fallback($result, $settings);
             if (self::is_cacheable_future_miss($result)) {
                 if (in_array($result->get_error_code(), array('oznamy_no_doc', 'oznamy_empty_doc', 'oznamy_ambiguous_future_subfolder'), true)) {
-                    Oznamy_Load_Health::record_issue('future_announcements', $result->get_error_message());
+                    Oznamy_Load_Health::record_wp_error('future_announcements', $result);
                 }
                 set_transient($miss_cache_key, 1, self::FUTURE_MISS_CACHE_TTL);
                 return self::render_no_content_notice(true);
             }
-            Oznamy_Load_Health::record_issue('future_announcements', $result->get_error_message());
+            Oznamy_Load_Health::record_wp_error('future_announcements', $result);
             error_log('[Oznamy] Future shortcode error: ' . $result->get_error_message());
 
             $stale_source = self::render_stale_future_source($render_mode, $slug, $modern, $visibility);
@@ -1524,7 +1524,7 @@ class Oznamy_Shortcode
 
             $publication = array('folder' => $folder, 'doc_id' => $doc_id, 'html' => $html);
             if ($last_error) {
-                Oznamy_Load_Health::record_issue('announcements', $last_error->get_error_message());
+                Oznamy_Load_Health::record_wp_error('announcements', $last_error);
             }
             self::update_history($folder, $doc_id);
             update_option(
@@ -1547,12 +1547,16 @@ class Oznamy_Shortcode
         }
 
         if ($last_error) {
-            Oznamy_Load_Health::record_issue('announcements', $last_error->get_error_message());
-            return new WP_Error('oznamy_no_ready_announcement', $last_error->get_error_message());
+            Oznamy_Load_Health::record_wp_error('announcements', $last_error);
+            return new WP_Error(
+                'oznamy_no_ready_announcement',
+                $last_error->get_error_message(),
+                array('cause' => $last_error->get_error_code())
+            );
         }
 
         $error = new WP_Error('oznamy_no_subfolder', 'V koreňovom priečinku sa nenašiel použiteľný nedeľný oznam.');
-        Oznamy_Load_Health::record_issue('announcements', $error->get_error_message());
+        Oznamy_Load_Health::record_wp_error('announcements', $error);
         return $error;
     }
 
@@ -1649,7 +1653,7 @@ class Oznamy_Shortcode
                     error_log('[Oznamy] Archive document lookup error: ' . $doc_id->get_error_message());
                     wp_send_json_error(array('code' => 'archive_unavailable'), 503);
                 } elseif (! $doc_id) {
-                    Oznamy_Load_Health::record_issue('archive_announcements', 'V archívnom priečinku sa nenašiel dokument „Oznamy".');
+                    Oznamy_Load_Health::record_notice('archive_announcements', 'V archívnom priečinku sa nenašiel dokument „Oznamy".');
                     wp_send_json_error(array('code' => 'not_found'), 404);
                 } else {
                     $fetcher = new Oznamy_GDocs_Fetcher($client);
@@ -2740,7 +2744,7 @@ class Oznamy_Shortcode
 
         $latest_html = self::fetch_content($render_mode);
         if (is_wp_error($latest_html)) {
-            Oznamy_Load_Health::record_issue('announcements', $latest_html->get_error_message());
+            Oznamy_Load_Health::record_wp_error('announcements', $latest_html);
         } elseif ('' !== (string) $latest_html) {
             $slug = self::get_current_cycle_slug($settings, $publication);
             set_transient(OZNAMY_CACHE_KEY_PREFIX . $render_mode . '_' . $slug, $latest_html, $current_ttl);
@@ -2770,12 +2774,12 @@ class Oznamy_Shortcode
         } elseif (is_wp_error($future)) {
             if (self::is_cacheable_future_miss($future)) {
                 if (in_array($future->get_error_code(), array('oznamy_no_doc', 'oznamy_empty_doc', 'oznamy_ambiguous_future_subfolder'), true)) {
-                    Oznamy_Load_Health::record_issue('future_announcements', $future->get_error_message());
+                    Oznamy_Load_Health::record_wp_error('future_announcements', $future);
                 } else {
                     Oznamy_Load_Health::resolve_issue('future_announcements');
                 }
             } else {
-                Oznamy_Load_Health::record_issue('future_announcements', $future->get_error_message());
+                Oznamy_Load_Health::record_wp_error('future_announcements', $future);
             }
         }
 
@@ -3119,7 +3123,7 @@ class Oznamy_Shortcode
                     ! self::is_cacheable_future_miss($publication)
                     || in_array($publication->get_error_code(), array('oznamy_no_doc', 'oznamy_empty_doc', 'oznamy_ambiguous_future_subfolder'), true)
                 ) {
-                    Oznamy_Load_Health::record_issue($source, $publication->get_error_message());
+                    Oznamy_Load_Health::record_wp_error($source, $publication);
                 } else {
                     Oznamy_Load_Health::resolve_issue($source);
                 }
@@ -3129,7 +3133,7 @@ class Oznamy_Shortcode
         } else {
             $publication = self::resolve_current_publication(self::resolve_render_mode($settings));
             if (is_wp_error($publication)) {
-                Oznamy_Load_Health::record_issue($source, $publication->get_error_message());
+                Oznamy_Load_Health::record_wp_error($source, $publication);
                 return $publication;
             }
             $subfolder = $publication['folder'];
@@ -3142,7 +3146,7 @@ class Oznamy_Shortcode
 
         if (! $subfolder) {
             $error = new WP_Error('oznamy_no_subfolder', 'Nenašiel sa žiadny zodpovedajúci podpriečinok.');
-            Oznamy_Load_Health::record_issue($source, $error->get_error_message());
+            Oznamy_Load_Health::record_wp_error($source, $error);
             return $error;
         }
 

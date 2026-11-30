@@ -795,6 +795,8 @@ function oznamy_settings_page()
 
         <?php settings_errors('oznamy_settings'); ?>
 
+        <?php Oznamy_Load_Health::render_plugin_page_notices(); ?>
+
         <form method="post" action="options.php">
             <?php settings_fields('oznamy_settings_group'); ?>
             <table class="form-table" role="presentation">

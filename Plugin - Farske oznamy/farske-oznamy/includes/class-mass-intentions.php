@@ -86,7 +86,11 @@ class Oznamy_Mass_Intentions
                 'oznamy_intentions_unavailable',
                 (string) ($inspection['error'] ?? 'Dokument s úmyslami omší sa v koreňovom priečinku nenašiel.')
             );
-            Oznamy_Load_Health::record_issue('intentions', $error->get_error_message());
+            if ('missing' === $inspection['status']) {
+                Oznamy_Load_Health::record_notice('intentions', $error->get_error_message());
+            } else {
+                Oznamy_Load_Health::record_issue('intentions', $error->get_error_message());
+            }
             error_log('[Oznamy] Mass intentions fetch failed: ' . $error->get_error_message());
 
             $stale = get_option($stale_key);
