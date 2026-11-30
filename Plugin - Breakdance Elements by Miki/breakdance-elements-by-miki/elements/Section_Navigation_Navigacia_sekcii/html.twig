@@ -1,0 +1,14 @@
+<div class="miki-section-navigation-bar">
+  <div class="miki-section-navigation__inner">
+    <button class="miki-section-navigation__arrow miki-section-navigation__arrow--prev" type="button" aria-label="Posunúť menu doľava" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <nav class="miki-section-navigation" data-miki-section-nav data-empty-text="%%EMPTY_TEXT%%" aria-label="Navigácia sekcií">
+      {% for slug, label in content.labels|default({}) %}
+        {% if label|default('')|trim %}
+          <template data-miki-label-slug="{{ slug|e('html_attr') }}" data-miki-label="{{ label|trim|e('html_attr') }}"></template>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    <button class="miki-section-navigation__arrow miki-section-navigation__arrow--next" type="button" aria-label="Posunúť menu doprava"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="miki-section-navigation__top" type="button" aria-label="Späť hore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </div>
+</div>

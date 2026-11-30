@@ -2,7 +2,7 @@
 Contributors: mikulaspolak
 Requires at least: 6.0
 Requires PHP: 8.2
-Stable tag: 1.35.0
+Stable tag: 1.43.0
 License: Proprietary - All rights reserved
 
 Vlastné Breakdance prvky vytvorené v Breakdance Element Studio alebo ručne. Všetky sa v paneli pridávania prvkov zobrazujú v samostatnej sekcii **Elements by Miki**.
@@ -67,6 +67,22 @@ Plávajúce oznámenie v hornej časti stránky (nahrádza skript z priečinka S
 - Skript `elements/Toast_Oznamenie/toast.js` je rovnaký pre všetky inštancie. V editore sa oznámenie zobrazuje ako bežný blok (nie ako plávajúce), aby sa dalo vybrať a upravovať; animácia rešpektuje `prefers-reduced-motion`.
 - Odkaz tlačidla je obyčajné textové pole (bez výberu stránky z Breakdance).
 
+== Element: Section Navigation (Navigácia sekcií) ==
+
+Navigácia po sekciách stránky (nahrádza skript z priečinka Script - Navigation mobile bar). Jeden element, vlož ho kamkoľvek do ľubovoľnej Sekcie stránky; lišta sa sama pripne pod hlavičku. Menu sa vytvorí automaticky zo všetkých prvkov, ktorých ID začína na `sekcia-`, v poradí na stránke. Žiadny okolitý Div ani Rich Text netreba.
+
+- Hranica je rovnaká ako pri menu v hlavičke webu: do 1023 px (hamburger, hlavička 60 px) a od 1024 px (menu v hlavičke, hlavička 71 px). Lišta je pripnutá pod hlavičkou na každej šírke, líši sa len odsadenie a doplnky na PC.
+- **Mobil a tablet (do 1023 px):** lišta je hneď po načítaní pripnutá pod hlavičkou (`position: fixed`, 60 px od okraja), aj keď je element vložený nižšie; na jeho mieste v texte nezostane medzera a stránka si miesto pre lištu rezervuje navrchu (`main:has(...)` s odsadením 49 px, od 768 px 52 px). Správanie je 1:1 podľa pôvodného skriptu: klik plynulo skroluje na sekciu s odsadením 25 px (URL sa nemení), aktívna položka sa určuje podľa polohy sekcie vzhľadom na 25 % výšky okna, do 767 px sa lišta po zmene zvýraznenia vycentruje na aktívnu položku (len posunom samotnej lišty) a 1 s po kliku sa jej vodorovná poloha nemení. Pri načítaní nie je aktívna žiadna položka. Pre priame odkazy `#sekcia-...` platí `scroll-padding-top: 50px`.
+- **PC (od 1024 px):** rovnaká lišta, pripnutá pod hlavičkou (`position: fixed`, 71 px od okraja, 52 px vysoká) hneď po načítaní, aj keď je element vložený nižšie. Menu je zarovnané so stĺpcom obsahu stránky, aktívna sekcia je podčiarknutá (`aria-current`). Stránka si navrchu rezervuje 52 px (`main:has(...)`), aby lišta neprekrývala nadpis. Na konci lišty je tlačidlo „späť hore“, ktoré sa zobrazí až po odskrolovaní o 300 px (jeho miesto je rezervované, menu sa nehýbe). Ak sa položky nezmestia do jedného riadka, lišta dostane šípky na posun.
+- Klik na PC: sekcia sa zarovná tesne pod hlavičku a lištu (asi 123 px), adresa sa zmení na `#sekcia-…` (dá sa zdieľať), fokus ide na sekciu, zvýraznenie hneď skočí na kliknutú položku a pri zapnutom obmedzení animácií (`prefers-reduced-motion`) je skrol okamžitý. Pre priame odkazy platí `scroll-padding-top: 124px`.
+- Text položky: pole pre danú sekciu v paneli „Menu item texts“, ak je prázdne, použije sa text vytvorený z ID (`sekcia-orientacne-dni` -> „Orientacne dni“).
+- Panel „Menu item texts“ sa vytvára dynamicky podľa upravovanej stránky: pri otvorení editora element prečíta uložený obsah stránky (`\Breakdance\Data\get_tree`), nájde všetky prvky s ID `sekcia-…` (ID z poľa ID alebo z vlastného atribútu `id`, v poradí na stránke) a pre každý vytvorí textové pole. Popis poľa je ID sekcie, sivý placeholder je text z ID, ktorý sa použije, ak nič nenapíšeš; ak do poľa niečo napíšeš, nahradí ho. Uložené texty sa ukladajú pod `content.labels.<ID sekcie s „_“ namiesto „-“>`; pole `content.buttons.heading` z verzie 1.40.0 sa už nepoužíva a ignoruje sa. Keď sekciu odstrániš, jej pole zmizne a uložený text sa ignoruje.
+- Zoznam sa obnoví až pri ďalšom otvorení editora (Breakdance nevie meniť panel počas úprav): po pridaní alebo premenovaní sekcie stránku ulož a editor načítaj znova. Prvky z globálnych blokov alebo šablón sa v uloženom obsahu stránky nenachádzajú, takže pre ne pole v paneli nevznikne.
+- Vzhľad lišty: priesvitné biele pozadie rovnaké ako hlavička (približne 78 %: 56 % pozadie hlavičky + 50 % biela vrstva) s rozmazaním (blur 10 px), 2 px čiara `#CDDFE7` navrchu (oddeľuje lištu od hlavičky, ako pri pôvodnej lište), padding 2 px 10 px, výška 49 px (do 767 px) a 52 px (od 768 px) vrátane čiary, z-index 5, vodorovne posúvateľné menu bez posuvníka (do 1023 px s jemným fade na okraji, kde sú ešte ďalšie položky; od 1024 px majú túto úlohu šípky). Hover pre myš: neaktívna položka sa podčiarkne (50 % brand farba) a mierne stmavne; aktívna sa nemení. Farba je brand primary farba Breakdance (`--bde-brand-primary-color`, záložne `#537891`), písmo sa zdedí zo stránky.
+- Duplicitné ID sa v menu zobrazí raz (platí prvý prvok); prvky bez rozloženia (`display: none`) sa preskočia. Ak stránka žiadne sekcie nemá, element sa na fronte skryje a rezervované miesto navrchu sa uvoľní. Na stránke počítaj s jedným elementom.
+- Skript `elements/Section_Navigation_Navigacia_sekcii/section-navigation.js` je rovnaký pre všetky inštancie. V editore je lišta bežný blok (nie pripnutá) s odkazmi na každej šírke, aby sa dal element vybrať a upraviť; pri zmene sekcií na stránke sa obnoví.
+- Lišta je `position: fixed`, preto nesmie mať žiadneho predka s `transform` alebo `filter` (vtedy by sa prilepila k predkovi, nie k oknu). Rezervácia miesta navrchu predpokladá, že obsah stránky je v prvku `main` (tak je to na webe).
+
 == Aktualizácie Breakdance a WordPressu ==
 
 - Plugin je samostatný priečinok `wp-content/plugins/breakdance-elements-by-miki/`. Aktualizácia Breakdance ani WordPressu ho neprepíše; prepísal by ho len Breakdance priečinok, preto elementy nikdy neukladaj do umiestnenia Breakdance.
@@ -108,3 +124,15 @@ Cieľ: Breakdance 2.8.3, WordPress 7.1.4, PHP 8.2.
 - Nové elementy Google Calendar (Google kalendár) a Google Upcoming Events (Google najbližšie udalosti) nahrádzajú skripty z priečinka Script - Calendar.
 = 1.33.0 =
 - Nový element Toast (Oznámenie) nahrádza skript z priečinka Script - Toast.
+= 1.36.0 =
+- Nový element Section Navigation (Navigácia sekcií) nahrádza skript z priečinka Script - Navigation mobile bar.
+= 1.38.0 =
+- Section Navigation: vlastné priesvitné pozadie a prilepenie pod hlavičku (mobil a tablet do 1119 px, sticky do 1023 px), opravené vodorovné posúvanie a „vracanie“ stránky pri kliku, skrytie na desktope. Panel „Menu item texts“ sa pri otvorení editora vytvorí zo sekcií `sekcia-…` uloženej stránky (pole pre každú sekciu, predvolený text z ID ako placeholder).
+= 1.39.0 =
+- Section Navigation: pozadie lišty rovnaké ako hlavička (približne 78 % biela s rozmazaním). Z UI odstránené „Manual overrides“ (texty sa zadávajú len v „Menu item texts“; už uložené ručné prepisy sa ignorujú) aj „Distance from top“ (pevných 60 px); kratší úvodný popis.
+= 1.40.0 =
+- Section Navigation: jeden element pre mobil aj PC s hranicou ako pri menu v hlavičke (1023/1024 px). Do 1023 px je lišta pripnutá pod hlavičkou hneď po načítaní, aj keď je element vložený nižšie. Od 1024 px boli na mieste elementu tlačidlá a po ich odskrolovaní sa pod hlavičkou vysunula tenká lišta s aktívnou sekciou a tlačidlom späť hore. Nové voliteľné pole „Heading above the buttons“. Lišta má navrchu 2 px čiaru `#CDDFE7` ako pôvodná lišta.
+= 1.41.0 =
+- Section Navigation: tlačidlá na PC boli odstránené (aj pole „Heading above the buttons“; už uložená hodnota sa ignoruje). Aj od 1024 px je rovnaká lišta ako na mobile, pripnutá pod hlavičkou (71 px) hneď po načítaní, zarovnaná so stĺpcom obsahu; stránka si pre ňu navrchu rezervuje 52 px. Tlačidlo „späť hore“ sa zobrazí až po krátkom odskrolovaní (300 px) a jeho miesto je rezervované, takže sa menu nehýbe. V editore je lišta bežný blok s odkazmi.
+= 1.42.0 =
+- Section Navigation: odkazy v lište majú hover pre myš (jemné podčiarknutie a o niečo tmavšia farba; aktívna položka sa nemení, na dotykových zariadeniach sa hover nepoužíva). Posuvné menu do 1023 px má na okraji jemný fade tam, kde sú ešte ďalšie položky (vpravo na začiatku, vľavo po posunutí, na konci už len vľavo).

@@ -1,0 +1,310 @@
+/*
+ * One bar for every width, pinned under the site header from the first paint, wherever the element is placed.
+ * The breakpoint is the one of the site header: below 1024 px the header menu is a hamburger (header 60 px high),
+ * from 1024 px it is the full menu (header 71 px high). From 1024 px the bar also lines up with the content column,
+ * gets scroll arrows when the items do not fit, and a back-to-top button that appears after a short scroll.
+ * min-width: 0 lets the root shrink inside a flex container, otherwise the menu would never scroll horizontally.
+ */
+.breakdance .bde-miki-section-navigation {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.breakdance .bde-miki-section-navigation.is-empty {
+  display: none;
+}
+
+/* ---------- Bar ---------- */
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation-bar {
+  position: fixed;
+  top: 60px;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  min-height: 49px;
+  /* The 2 px line on top separates the bar from the header, as on the original bar; it replaces 2 px of the top padding. */
+  padding: 2px 10px 2px;
+  border-top: 2px solid #cddfe7;
+  overflow: hidden;
+  /* Same look as the site header: its 56 % white background plus the 50 % white overlay layer is about 78 % white. */
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation__inner {
+  display: block;
+}
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * Below 1024 px the menu scrolls without any scrollbar, so a soft fade on the edge shows that more items are there.
+ * The script sets has-fade-right / has-fade-left on the inner box only while there is something to scroll to.
+ * From 1024 px the scroll arrows do this job.
+ */
+@media (max-width: 1023px) {
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__inner.has-fade-left .miki-section-navigation,
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__inner.has-fade-right .miki-section-navigation {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--miki-fade-left, 0px),
+      #000 calc(100% - var(--miki-fade-right, 0px)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--miki-fade-left, 0px),
+      #000 calc(100% - var(--miki-fade-right, 0px)),
+      transparent 100%
+    );
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__inner.has-fade-left .miki-section-navigation {
+    --miki-fade-left: 24px;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__inner.has-fade-right .miki-section-navigation {
+    --miki-fade-right: 36px;
+  }
+}
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation__link {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 0;
+  color: var(--bde-brand-primary-color, #537891);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  transition:
+    color 0.2s ease,
+    font-weight 0.2s ease;
+}
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation__link.is-active {
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+/* Hover only for devices with a mouse (no hover that sticks after a tap); the active item keeps its own look. */
+@media (hover: hover) {
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__link:not(.is-active):hover {
+    color: color-mix(in srgb, var(--bde-brand-primary-color, #537891) 72%, #000);
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+    text-decoration-color: color-mix(in srgb, var(--bde-brand-primary-color, #537891) 50%, transparent);
+  }
+}
+
+.breakdance .bde-miki-section-navigation .miki-section-navigation__link:focus-visible,
+.breakdance .bde-miki-section-navigation .miki-section-navigation__arrow:focus-visible,
+.breakdance .bde-miki-section-navigation .miki-section-navigation__top:focus-visible {
+  outline: 2px solid var(--bde-brand-primary-color, #537891);
+  outline-offset: 2px;
+}
+
+/* Scroll arrows and the back-to-top button exist only from 1024 px. */
+.breakdance .bde-miki-section-navigation .miki-section-navigation__arrow,
+.breakdance .bde-miki-section-navigation .miki-section-navigation__top {
+  display: none;
+}
+
+/* The bar stays hidden until the script has built the links, so an empty bar is never shown. */
+.breakdance .bde-miki-section-navigation .miki-section-navigation-bar:not(.is-ready) {
+  visibility: hidden;
+}
+
+/* Shown only in the editor when the page has no matching sections. */
+.breakdance .bde-miki-section-navigation .miki-section-navigation__empty {
+  padding: 10px 0;
+  color: var(--bde-brand-primary-color, #537891);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: normal;
+  opacity: 0.7;
+}
+
+/* A section receives focus after a click on the menu from 1024 px so keyboard and screen reader users continue there. */
+.bde-section[id^='sekcia-']:focus {
+  outline: none;
+}
+
+/* ---------- Space for the pinned bar and offset of direct #links ---------- */
+
+/* Offset for direct #links to a section; it cannot be scoped to the element, so it is limited to pages that contain it. */
+html:has(.bde-miki-section-navigation) {
+  scroll-padding-top: 50px;
+}
+
+/* The pinned bar is out of the flow, so the page starts below it (as if the element stood at the very top). */
+main:has(.bde-miki-section-navigation:not(.is-empty):not(.is-editor)) {
+  padding-top: 49px;
+}
+
+@media (min-width: 768px) {
+  .breakdance .bde-miki-section-navigation .miki-section-navigation-bar {
+    min-height: 52px;
+  }
+
+  main:has(.bde-miki-section-navigation:not(.is-empty):not(.is-editor)) {
+    padding-top: 52px;
+  }
+}
+
+@media (max-width: 767px) {
+  .breakdance .bde-miki-section-navigation .miki-section-navigation {
+    gap: 22px;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__link {
+    padding: 9px 0;
+    font-size: 14px;
+  }
+}
+
+/* ---------- From 1024 px: under the 71 px header, lined up with the content column ---------- */
+
+@media (min-width: 1024px) {
+  html:has(.bde-miki-section-navigation) {
+    /* header 71 px + bar 52 px, so a focused or linked section is not covered */
+    scroll-padding-top: 124px;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation-bar {
+    top: 71px;
+    padding: 0;
+    border-bottom: 1px solid rgba(83, 120, 145, 0.18);
+  }
+
+  /* The script sets --miki-nav-left / --miki-nav-width so the bar lines up with the content column of the page. */
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__inner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: var(--miki-nav-width, calc(100% - 40px));
+    min-height: 49px;
+    margin-left: var(--miki-nav-left, 20px);
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    gap: 24px;
+    padding: 4px 0;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top {
+    display: inline-flex;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__inner.has-overflow .miki-section-navigation__arrow {
+    display: inline-flex;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__arrow,
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top {
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1.5px solid var(--bde-brand-primary-color, #537891);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--bde-brand-primary-color, #537891);
+    cursor: pointer;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      opacity 0.2s ease,
+      visibility 0s linear 0s;
+  }
+
+  /* The back-to-top button keeps its place while hidden, so the menu does not shift when it appears. */
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top:not(.is-visible) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__arrow svg,
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__arrow:hover:not(:disabled),
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top:hover {
+    background: var(--bde-brand-primary-color, #537891);
+    color: #ffffff;
+  }
+
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__arrow:disabled {
+    cursor: default;
+    opacity: 0.35;
+  }
+}
+
+/* ---------- Editor: the bar is a normal block so the element can be selected and edited ---------- */
+
+.breakdance .bde-miki-section-navigation.is-editor .miki-section-navigation-bar {
+  position: static;
+  top: auto;
+  min-height: 0;
+  visibility: visible;
+}
+
+.breakdance .bde-miki-section-navigation.is-editor .miki-section-navigation__inner {
+  width: 100%;
+  margin-left: 0;
+}
+
+.breakdance .bde-miki-section-navigation.is-editor .miki-section-navigation__arrow,
+.breakdance .bde-miki-section-navigation.is-editor .miki-section-navigation__top {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__arrow,
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top,
+  .breakdance .bde-miki-section-navigation .miki-section-navigation__top:not(.is-visible) {
+    transition: none;
+  }
+}

@@ -10,8 +10,9 @@ for the Mamateyka website.
 - **Hero Carousel Mini Plugin** — a carousel for selected website content.
 - **Breakdance Elements by Miki** — custom Breakdance elements (section
   *Elements by Miki* in the editor): Memories (sk: Spomienky), Featured Image,
-  Post Gallery, Google Calendar (sk: Google kalendár) and Google Upcoming
-  Events (sk: Google najbližšie udalosti).
+  Post Gallery, Google Calendar (sk: Google kalendár), Google Upcoming
+  Events (sk: Google najbližšie udalosti), Toast (sk: Oznámenie) and
+  Section Navigation (sk: Navigácia sekcií).
 - **Breakdance Slovak UI** — Slovak translation of the Breakdance editor.
 - **Website scripts** — search, gallery, navigation, and other
   custom website components.

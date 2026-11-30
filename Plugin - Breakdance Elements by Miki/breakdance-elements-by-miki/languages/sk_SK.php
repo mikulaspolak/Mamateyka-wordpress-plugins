@@ -160,6 +160,14 @@ return [
     'Close button color' => 'Farba tlačidla zavrieť',
     'Close button color on hover' => 'Farba tlačidla zavrieť pri nabehnutí myšou',
 
+    // Section Navigation
+    'Section Navigation' => 'Navigácia sekcií',
+    'Menu item texts' => 'Texty položiek menu',
+    'Automatic menu' => 'Automatické menu',
+    'Sections with an ID starting with "sekcia-" are listed automatically. Type a text to replace the grey one.' => 'Sekcie s ID začínajúcim na „sekcia-“ sa zobrazia automaticky. Sivý text môžeš prepísať vlastným.',
+    'No section with an ID starting with "sekcia-" found. Save the page and reload the editor.' => 'Nenašla sa žiadna sekcia s ID začínajúcim na „sekcia-“. Ulož stránku a načítaj editor znova.',
+    'No sections with an ID starting with "sekcia-" were found on this page.' => 'Na stránke sa nenašli žiadne sekcie s ID začínajúcim na „sekcia-“.',
+
     // Admin notices
     'Breakdance Elements by Miki requires an active Breakdance plugin.' => 'Breakdance Elements by Miki vyžaduje aktívny plugin Breakdance.',
     'Breakdance Elements by Miki was tested with Breakdance %1$d.x (installed: %2$s). After updating, check the elements in the editor and on the frontend.' => 'Breakdance Elements by Miki bol overený s Breakdance %1$d.x (nainštalované: %2$s). Po aktualizácii skontroluj elementy v editore a na fronte.',
