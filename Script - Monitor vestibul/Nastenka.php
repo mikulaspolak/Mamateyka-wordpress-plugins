@@ -125,9 +125,11 @@ function nastenka_css()
     z-index: 20;
     display: none;
     background: #000;
+    cursor: none;
   }
 
-  #nastenka.nast-night-active .nast-night-screen {
+  /* Prebiehajuca omsa (len vnutorny monitor) ma prednost pred cernou obrazovkou. */
+  #nastenka.nast-night-active:not(.nast-mass-active) .nast-night-screen {
     display: block;
   }
 
@@ -1068,18 +1070,35 @@ function nastenka_js()
 
     // Rezim urcuje shortcode: "large" = [monitor-vo-vestibule], "small" = [monitor-vonku].
     var displayMode = (window.NastenkaConfig && window.NastenkaConfig.display) === "small" ? "small" : "large";
+    // Rozvrh zapnutia (z PHP): { "0": [["06:30", "12:30"]], ... }, kluc = den (0 = nedela), okno [od, do).
+    var SCREEN_SCHEDULE = (window.NastenkaConfig && window.NastenkaConfig.schedule) || {};
+    var WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    var scheduleClock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Bratislava",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    var parseClock = function (value) {
+      var pieces = String(value).split(":");
+      return Number(pieces[0]) * 60 + Number(pieces[1]);
+    };
+    var isScreenOn = function (date) {
+      // Bez rozvrhu (chybna konfiguracia) radsej svieti, nez aby zostal monitor cierny.
+      if (!Object.keys(SCREEN_SCHEDULE).length) return true;
+      var values = {};
+      scheduleClock.formatToParts(date).forEach(function (part) {
+        values[part.type] = part.value;
+      });
+      var windows = SCREEN_SCHEDULE[WEEKDAY_INDEX[values.weekday]] || [];
+      var minutes = Number(values.hour) * 60 + Number(values.minute);
+      return windows.some(function (range) {
+        return minutes >= parseClock(range[0]) && minutes < parseClock(range[1]);
+      });
+    };
     var updateNightScreen = function () {
-      if (displayMode !== "large") return;
-      var parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Europe/Bratislava",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }).formatToParts(new Date());
-      var hour = Number(parts.filter(function (part) { return part.type === "hour"; })[0].value);
-      var minute = Number(parts.filter(function (part) { return part.type === "minute"; })[0].value);
-      var minutesSinceMidnight = hour * 60 + minute;
-      root.classList.toggle("nast-night-active", minutesSinceMidnight >= 22 * 60 || minutesSinceMidnight < 7 * 60);
+      root.classList.toggle("nast-night-active", !isScreenOn(new Date()));
     };
     updateNightScreen();
     setInterval(updateNightScreen, 15000);
@@ -2224,6 +2243,27 @@ function nastenka_js()
 NAST_JS;
 }
 
+// Rozvrh zapnutia obrazovky podla rezimu. Den: 0 = nedela ... 6 = sobota; okna [od, do) v case Europe/Bratislava.
+// Mimo okien je obrazovka cierna (vnutorny monitor ju pocas prebiehajucej omse aj tak ukaze).
+function nastenka_schedule($display)
+{
+  $every_day = array(array('05:30', '22:00'));
+  $schedules = array(
+    'large' => array(
+      0 => array(array('06:30', '12:30')),
+      1 => array(),
+      2 => array(array('11:30', '19:00')),
+      3 => array(array('11:30', '22:00')),
+      4 => array(array('11:30', '19:00')),
+      5 => array(array('11:30', '19:00')),
+      6 => array(array('16:30', '19:00')),
+    ),
+    'small' => array_fill(0, 7, $every_day),
+  );
+
+  return $schedules[$display];
+}
+
 // $display: 'large' = plagaty vedla seba + obrazovka s omsou, 'small' = plagaty pod sebou.
 function nastenka_render($display)
 {
@@ -2238,7 +2278,10 @@ function nastenka_render($display)
   ob_start();
   echo nastenka_markup();
   echo '<style>' . nastenka_css() . '</style>';
-  echo '<script>window.NastenkaConfig = ' . wp_json_encode(array('display' => $display)) . ';</script>';
+  echo '<script>window.NastenkaConfig = ' . wp_json_encode(array(
+    'display' => $display,
+    'schedule' => nastenka_schedule($display),
+  )) . ';</script>';
   echo '<script>' . nastenka_js() . '</script>';
   return ob_get_clean();
 }
