@@ -840,8 +840,166 @@ class Oznamy_GDrive_Client
         return ! empty($files) ? (string) $files[0]['id'] : null;
     }
 
+    const PDF_MIME_TYPE = 'application/pdf';
+
+    /** Longest side (px) requested for the Drive preview of a PDF's first page. */
+    const PDF_PREVIEW_SIZE = 2000;
+
+    /** PDFs above this size are not copied to the site (the preview is still used). */
+    const PDF_MAX_DOWNLOAD_BYTES = 26214400;
+
     /**
-     * List image files (JPEG, PNG, GIF, WEBP) in $folder_id.
+     * File types shown in the gallery: images and PDFs (a PDF is shown as the preview of its first page).
+     *
+     * @return string[]
+     */
+    public static function gallery_mime_types()
+    {
+        return array('image/jpeg', 'image/png', 'image/gif', 'image/webp', self::PDF_MIME_TYPE);
+    }
+
+    /**
+     * Drive serves thumbnails from Google hosts only; the access token must never be sent anywhere else.
+     */
+    public static function is_trusted_thumbnail_url($url)
+    {
+        $parts = wp_parse_url((string) $url);
+        if (! is_array($parts) || 'https' !== strtolower((string) ($parts['scheme'] ?? '')) || empty($parts['host'])) {
+            return false;
+        }
+
+        return (bool) preg_match('/(^|\.)(googleusercontent|google)\.com$/i', (string) $parts['host']);
+    }
+
+    /**
+     * Drive thumbnail links end with a size suffix such as "=s220"; replace it to get a larger rendering.
+     */
+    public static function resize_thumbnail_url($url, $size)
+    {
+        $size = max(100, min(4000, (int) $size));
+        $url  = (string) $url;
+
+        if (preg_match('/=[swh]\d+[^=\/?&]*$/i', $url)) {
+            return (string) preg_replace('/=[swh]\d+[^=\/?&]*$/i', '=s' . $size, $url);
+        }
+
+        return $url . '=s' . $size;
+    }
+
+    /**
+     * Download the first-page preview of a PDF that Google Drive renders itself.
+     *
+     * @return true|WP_Error
+     */
+    public function fetch_pdf_preview_to_file($file_id, $destination_path)
+    {
+        if (! preg_match('/^[a-zA-Z0-9_\-]+$/', (string) $file_id)) {
+            return new WP_Error('oznamy_invalid_id', 'Neplatné ID súboru.');
+        }
+
+        $meta = $this->drive_get(
+            '/files/' . rawurlencode($file_id),
+            array(
+                'fields'            => 'thumbnailLink',
+                'supportsAllDrives' => 'true',
+            )
+        );
+        if (isset($meta['error'])) {
+            return new WP_Error('oznamy_pdf_meta_failed', 'Nepodarilo sa zistiť náhľad PDF: ' . $meta['error']);
+        }
+
+        $thumbnail_link = (string) ($meta['body']['thumbnailLink'] ?? '');
+        if ('' === $thumbnail_link) {
+            return new WP_Error('oznamy_pdf_no_preview', 'Google Drive zatiaľ nevytvoril náhľad tohto PDF. Skúste to o niekoľko minút.');
+        }
+        if (! self::is_trusted_thumbnail_url($thumbnail_link)) {
+            return new WP_Error('oznamy_pdf_untrusted_preview', 'Náhľad PDF nemá dôveryhodnú adresu.');
+        }
+
+        $token = $this->get_access_token();
+        if (! $token) {
+            return new WP_Error('oznamy_no_token', 'Nepodarilo sa overiť pripojenie ku Google.');
+        }
+
+        if (! wp_mkdir_p(dirname($destination_path))) {
+            return new WP_Error('oznamy_mkdir_failed', 'Nepodarilo sa vytvoriť priečinok medzipamäte pre obrázky.');
+        }
+
+        // Ak Google väčší rozmer neponúkne, použije sa pôvodný (malý) náhľad radšej než žiadny.
+        $urls    = array(self::resize_thumbnail_url($thumbnail_link, self::PDF_PREVIEW_SIZE), $thumbnail_link);
+        $message = '';
+        foreach (array_unique($urls) as $url) {
+            $response = wp_remote_get(
+                $url,
+                array(
+                    'timeout'  => 30,
+                    'headers'  => array('Authorization' => 'Bearer ' . $token),
+                    'stream'   => true,
+                    'filename' => $destination_path,
+                )
+            );
+
+            if (is_wp_error($response)) {
+                $message = $response->get_error_message();
+            } elseif (200 !== (int) wp_remote_retrieve_response_code($response)) {
+                $message = 'HTTP ' . (int) wp_remote_retrieve_response_code($response);
+            } elseif (! @getimagesize($destination_path)) {
+                $message = 'odpoveď nie je obrázok';
+            } else {
+                return true;
+            }
+
+            @unlink($destination_path);
+        }
+
+        return new WP_Error('oznamy_pdf_preview_failed', 'Nepodarilo sa stiahnuť náhľad PDF (' . $message . ').');
+    }
+
+    /**
+     * Download the PDF itself so visitors can open all of its pages.
+     *
+     * @return true|WP_Error
+     */
+    public function fetch_pdf_to_file($file_id, $destination_path)
+    {
+        if (! preg_match('/^[a-zA-Z0-9_\-]+$/', (string) $file_id)) {
+            return new WP_Error('oznamy_invalid_id', 'Neplatné ID súboru.');
+        }
+
+        $meta = $this->drive_get(
+            '/files/' . rawurlencode($file_id),
+            array(
+                'fields'            => 'size',
+                'supportsAllDrives' => 'true',
+            )
+        );
+        if (isset($meta['error'])) {
+            return new WP_Error('oznamy_pdf_meta_failed', 'Nepodarilo sa zistiť veľkosť PDF: ' . $meta['error']);
+        }
+        if ((int) ($meta['body']['size'] ?? 0) > self::PDF_MAX_DOWNLOAD_BYTES) {
+            return new WP_Error('oznamy_pdf_too_large', 'PDF je príliš veľké na zverejnenie na webe.');
+        }
+
+        $result = $this->fetch_image_to_file($file_id, $destination_path);
+        if (is_wp_error($result)) {
+            return $result;
+        }
+
+        $handle = @fopen($destination_path, 'rb');
+        $magic  = $handle ? (string) fread($handle, 5) : '';
+        if ($handle) {
+            fclose($handle);
+        }
+        if ('%PDF-' !== $magic) {
+            @unlink($destination_path);
+            return new WP_Error('oznamy_pdf_invalid', 'Stiahnutý súbor nie je PDF.');
+        }
+
+        return true;
+    }
+
+    /**
+     * List image files (JPEG, PNG, GIF, WEBP) and PDFs in $folder_id.
      *
      * @return array<int, array{id: string, name: string, mimeType: string}>
      */
@@ -850,7 +1008,7 @@ class Oznamy_GDrive_Client
         $list_result = $this->list_folder_files($folder_id, 'trashed=false', false);
         $files       = $list_result['files'] ?? array();
 
-        $image_mimes = array('image/jpeg', 'image/png', 'image/gif', 'image/webp');
+        $image_mimes = self::gallery_mime_types();
 
         $images = array();
         foreach ($files as $file) {
@@ -879,7 +1037,7 @@ class Oznamy_GDrive_Client
         }
 
         $images = array();
-        $image_mimes = array('image/jpeg', 'image/png', 'image/gif', 'image/webp');
+        $image_mimes = self::gallery_mime_types();
         foreach ($list_result['files'] as $file) {
             if (in_array($file['mimeType'] ?? '', $image_mimes, true)) {
                 $images[] = array(

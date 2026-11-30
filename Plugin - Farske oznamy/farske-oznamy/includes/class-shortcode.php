@@ -1703,6 +1703,7 @@ class Oznamy_Shortcode
         if ($include_images) {
             $images_key = self::archive_cache_key('images', $folder_id, $selected['id']);
             $gallery_html = get_transient($images_key);
+            $all_cached   = true;
 
             if (false === $gallery_html) {
                 $images = $client->list_images_in_folder_result($selected['id']);
@@ -1718,11 +1719,17 @@ class Oznamy_Shortcode
                             $image['name'],
                             $selected['id'],
                             $client,
-                            $image['modifiedTime']
+                            $image['modifiedTime'],
+                            false,
+                            $image['mimeType']
                         );
                         if (is_wp_error($cached)) {
                             Oznamy_Load_Health::record_issue('archive_images', $cached->get_error_message());
                             error_log('[Oznamy] Archive image cache error: ' . $cached->get_error_message());
+                            if (Oznamy_GDrive_Client::PDF_MIME_TYPE === $image['mimeType']) {
+                                $all_cached = false;
+                                continue; // Jedno PDF bez náhľadu nesmie zhodiť celý archív.
+                            }
                             wp_send_json_error(array('code' => 'archive_unavailable'), 503);
                         }
                         $cached['name'] = $image['name'];
@@ -1733,11 +1740,15 @@ class Oznamy_Shortcode
                         return strcasecmp($a['name'], $b['name']);
                     });
                     $gallery_html = self::build_images_html($cached_images);
-                    set_transient($images_key, $gallery_html, $ttl);
-                    Oznamy_Load_Health::resolve_issue('archive_images');
+                    if ($all_cached) {
+                        // Neúplná galéria sa neukladá, aby sa chýbajúce PDF skúsilo stiahnuť pri ďalšom otvorení.
+                        set_transient($images_key, $gallery_html, $ttl);
+                    }
                 }
             }
-            Oznamy_Load_Health::resolve_issue('archive_images');
+            if ($all_cached) {
+                Oznamy_Load_Health::resolve_issue('archive_images');
+            }
         }
 
         $plain_html = is_array($content) ? $content['plain'] : null;
@@ -3194,7 +3205,7 @@ class Oznamy_Shortcode
 
         $cached_images = array();
         foreach ($images as $image) {
-            $cached = self::ensure_image_cached($image['id'], $image['name'], $subfolder['id'], $client, '', self::$monitor_images);
+            $cached = self::ensure_image_cached($image['id'], $image['name'], $subfolder['id'], $client, '', self::$monitor_images, $image['mimeType']);
             if (! is_wp_error($cached)) {
                 $cached['name'] = $image['name'];
                 $cached_images[] = $cached;
@@ -3260,7 +3271,13 @@ class Oznamy_Shortcode
                 $size_attrs = ' width="' . (int) $image[$prefix . '_width'] . '" height="' . (int) $image[$prefix . '_height'] . '"';
             }
 
-            echo '<figure class="oznamy-img-item" data-src="' . $src . '" data-alt="' . $alt . '" role="button" tabindex="0">';
+            $pdf_attrs = '';
+            if (! empty($image['pdf_url']) && ! self::$monitor_images && 1 !== (int) ($image['pdf_pages'] ?? 0)) {
+                // Tlačidlo na otvorenie celého PDF ukazuje lightbox; pri neznámom počte strán (0) bez čísla.
+                $pdf_attrs = ' data-pdf="' . esc_url($image['pdf_url']) . '" data-pdf-pages="' . max(0, (int) ($image['pdf_pages'] ?? 0)) . '"';
+            }
+
+            echo '<figure class="oznamy-img-item" data-src="' . $src . '" data-alt="' . $alt . '"' . $pdf_attrs . ' role="button" tabindex="0">';
             echo '<img src="' . $thumb . '" alt="' . $alt . '"' . $size_attrs . ' loading="lazy" decoding="async">';
             echo '</figure>';
         }
@@ -3277,7 +3294,7 @@ class Oznamy_Shortcode
     {
         $label = sprintf(__('Príloha %1$d z %2$d', 'oznamy-gdocs'), $position, $total);
 
-        $title = preg_replace('/\.(jpe?g|png|gif|webp)$/i', '', (string) $name);
+        $title = preg_replace('/\.(jpe?g|png|gif|webp|pdf)$/i', '', (string) $name);
         $title = trim((string) preg_replace('/[_\s]+/u', ' ', $title));
 
         $letters = (int) preg_match_all('/\p{L}/u', $title);
@@ -3321,16 +3338,26 @@ class Oznamy_Shortcode
      *
      * @return array{url:string,thumb_url:string,thumb_width:int,thumb_height:int,monitor_url:string,monitor_width:int,monitor_height:int}|WP_Error
      */
-    private static function ensure_image_cached($file_id, $filename, $subfolder_id, $client, $modified_time = '', $with_monitor = false)
+    private static function ensure_image_cached($file_id, $filename, $subfolder_id, $client, $modified_time = '', $with_monitor = false, $mime_type = '')
     {
-        $safe_name = self::versioned_image_filename(sanitize_file_name($filename), $file_id, $modified_time);
-        $dir       = self::get_image_cache_dir($subfolder_id);
-        $path      = $dir . '/' . $safe_name;
+        $pdf = null;
+        if (Oznamy_GDrive_Client::PDF_MIME_TYPE === $mime_type) {
+            $pdf = self::ensure_pdf_cached($file_id, $filename, $subfolder_id, $client, $modified_time, $with_monitor);
+            if (is_wp_error($pdf)) {
+                return $pdf;
+            }
+            $safe_name = $pdf['preview_file'];
+            $path      = self::get_image_cache_dir($subfolder_id) . '/' . $safe_name;
+        } else {
+            $safe_name = self::versioned_image_filename(sanitize_file_name($filename), $file_id, $modified_time);
+            $dir       = self::get_image_cache_dir($subfolder_id);
+            $path      = $dir . '/' . $safe_name;
 
-        if (! file_exists($path) || filesize($path) <= 0) {
-            $result = $client->fetch_image_to_file($file_id, $path);
-            if (is_wp_error($result)) {
-                return $result;
+            if (! file_exists($path) || filesize($path) <= 0) {
+                $result = $client->fetch_image_to_file($file_id, $path);
+                if (is_wp_error($result)) {
+                    return $result;
+                }
             }
         }
 
@@ -3343,6 +3370,11 @@ class Oznamy_Shortcode
             'monitor_width'  => 0,
             'monitor_height' => 0,
         );
+
+        if ($pdf && '' !== $pdf['pdf_file']) {
+            $cached['pdf_url']   = self::get_image_cache_url($subfolder_id, $pdf['pdf_file']);
+            $cached['pdf_pages'] = $pdf['pages'];
+        }
 
         // Miniatúra je len optimalizácia: ak sa nepodarí, galéria použije originál.
         $thumb = self::ensure_image_thumbnail($path, self::THUMB_MAX_SIDE, self::THUMB_QUALITY);
@@ -3362,6 +3394,102 @@ class Oznamy_Shortcode
         }
 
         return $cached;
+    }
+
+    /**
+     * Cache the Drive-rendered preview of a PDF's first page (shown in the gallery) and,
+     * outside the monitor view, the PDF itself so visitors can open every page.
+     *
+     * @return array{preview_file:string,pdf_file:string,pages:int}|WP_Error pages is 0 when the page count is unknown.
+     */
+    private static function ensure_pdf_cached($file_id, $filename, $subfolder_id, $client, $modified_time, $with_monitor)
+    {
+        $stem = trim((string) preg_replace('/\.pdf$/i', '', sanitize_file_name($filename)));
+        if ('' === $stem) {
+            $stem = 'priloha';
+        }
+
+        $dir          = self::get_image_cache_dir($subfolder_id);
+        $preview_file = '';
+        foreach (array('jpg', 'png') as $ext) {
+            $candidate = self::versioned_image_filename($stem . '-pdf.' . $ext, $file_id, $modified_time);
+            if (file_exists($dir . '/' . $candidate) && filesize($dir . '/' . $candidate) > 0) {
+                $preview_file = $candidate;
+                break;
+            }
+        }
+
+        if ('' === $preview_file) {
+            $jpg_name = self::versioned_image_filename($stem . '-pdf.jpg', $file_id, $modified_time);
+            $jpg_path = $dir . '/' . $jpg_name;
+            $result   = $client->fetch_pdf_preview_to_file($file_id, $jpg_path);
+            if (is_wp_error($result)) {
+                return $result;
+            }
+
+            $preview_file = $jpg_name;
+            $info         = @getimagesize($jpg_path);
+            if ($info && IMAGETYPE_PNG === $info[2]) {
+                $png_name = self::versioned_image_filename($stem . '-pdf.png', $file_id, $modified_time);
+                if (@rename($jpg_path, $dir . '/' . $png_name)) {
+                    $preview_file = $png_name;
+                }
+            }
+        }
+
+        $pdf_file = '';
+        $pages    = 0;
+        if (! $with_monitor) {
+            $candidate = self::versioned_image_filename($stem . '.pdf', $file_id, $modified_time);
+            $pdf_path  = $dir . '/' . $candidate;
+            if (! file_exists($pdf_path) || filesize($pdf_path) <= 0) {
+                $result = $client->fetch_pdf_to_file($file_id, $pdf_path);
+                if (is_wp_error($result)) {
+                    // Odkaz na celé PDF je len bonus; galéria funguje aj s náhľadom samotným.
+                    error_log('[Oznamy] PDF copy skipped for ' . $filename . ': ' . $result->get_error_message());
+                }
+            }
+            if (file_exists($pdf_path) && filesize($pdf_path) > 0) {
+                $pdf_file = $candidate;
+                $pages    = self::pdf_page_count($pdf_path);
+            }
+        }
+
+        return array(
+            'preview_file' => $preview_file,
+            'pdf_file'     => $pdf_file,
+            'pages'        => $pages,
+        );
+    }
+
+    /**
+     * Count pages by looking for page objects, including those packed into compressed object streams.
+     * 0 means "unknown" (e.g. an unsupported compression), not "empty".
+     */
+    private static function pdf_page_count($path)
+    {
+        $size = @filesize($path);
+        if (! $size || $size > Oznamy_GDrive_Client::PDF_MAX_DOWNLOAD_BYTES) {
+            return 0;
+        }
+
+        $data = @file_get_contents($path);
+        if (! is_string($data) || '' === $data) {
+            return 0;
+        }
+
+        $pages = (int) preg_match_all('~/Type\s*/Page\b~', $data);
+
+        if (preg_match_all('~stream\r?\n(.*?)\r?\nendstream~s', $data, $streams)) {
+            foreach ($streams[1] as $stream) {
+                $inflated = function_exists('gzuncompress') ? @gzuncompress($stream) : false;
+                if (is_string($inflated)) {
+                    $pages += (int) preg_match_all('~/Type\s*/Page\b~', $inflated);
+                }
+            }
+        }
+
+        return $pages;
     }
 
     /**

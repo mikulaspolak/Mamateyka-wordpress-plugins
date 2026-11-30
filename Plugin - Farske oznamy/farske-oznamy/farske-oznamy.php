@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Farské oznamy
  * Description: Automatically fetches parish announcements and Mass intentions from Google Docs.
- * Version:     1.141.0
+ * Version:     1.147.0
  * Requires at least: 5.9
  * Requires PHP: 7.0
  * Author:      Mikulas Polak
@@ -11,6 +11,12 @@
  * Text Domain: oznamy-gdocs
  *
  * Changelog:
+ *   1.147.0 - Release package generated.
+ *   1.146.0 - Release package generated.
+ *   1.145.0 - PDF gallery items look like normal images; multi-page PDFs get an "Otvoriť celé PDF" button in the lightbox instead of a text link under the image; page counting also reads compressed PDF object streams; gallery caches are rebuilt on upgrade.
+ *   1.144.0 - Release package generated.
+ *   1.143.0 - Release package generated.
+ *   1.142.0 - PDF files in the Drive folder are shown in the image gallery as a preview of their first page (rendered by Google Drive); multi-page or unknown-length PDFs get a link to the whole document; gallery caches are rebuilt on upgrade.
  *   1.141.0 - Release package generated.
  *   1.140.0 - Release package generated.
  *   1.139.0 - Announcement text no longer takes colour, font size, line height or spacing from Google Docs (CSS owns them); justified text is left-aligned, centred text stays; empty lines are removed; numbered announcement headings are upper-cased; cached announcement text is rebuilt on upgrade.
@@ -162,8 +168,8 @@ if (! defined('ABSPATH')) {
 
 define('OZNAMY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OZNAMY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('OZNAMY_VERSION', '1.141.0');
-define('OZNAMY_DB_VERSION', '1.141.0');
+define('OZNAMY_VERSION', '1.147.0');
+define('OZNAMY_DB_VERSION', '1.147.0');
 define('OZNAMY_OPTION_KEY', 'oznamy_settings');
 define('OZNAMY_CACHE_KEY_PREFIX', 'oznamy_cache_');
 define('OZNAMY_HISTORY_KEY', 'oznamy_sync_history');
@@ -188,7 +194,7 @@ function oznamy_check_version()
 
 function oznamy_run_upgrade($installed_version)
 {
-    $purge_gallery_markup = version_compare((string) $installed_version, '1.132.0', '<');
+    $purge_gallery_markup = version_compare((string) $installed_version, '1.145.0', '<');
     $purge_text_content = version_compare((string) $installed_version, '1.139.0', '<');
     $purge_shortcode_pages_cache = $purge_gallery_markup
         || $purge_text_content

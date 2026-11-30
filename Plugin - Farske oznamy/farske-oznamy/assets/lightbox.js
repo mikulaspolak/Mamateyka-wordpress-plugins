@@ -15,7 +15,8 @@
   var prevBtn = null;
   var nextBtn = null;
   var counterEl = null;
-
+  var pdfEl = null;
+  var pdfMetaEl = null;
   var items = [];
   var index = -1;
   var opener = null;
@@ -79,6 +80,7 @@
     root.appendChild(imageEl);
     root.appendChild(nextBtn);
     root.appendChild(counterEl);
+    root.appendChild(buildPdfLink());
     document.body.appendChild(root);
 
     closeBtn.addEventListener("click", close);
@@ -122,6 +124,63 @@
     );
   }
 
+  function buildPdfLink() {
+    var svgNs = "http://www.w3.org/2000/svg";
+    var icon = document.createElementNS(svgNs, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("focusable", "false");
+    // Dokument s ohnutým rohom a šípkou „otvoriť v novom okne“.
+    var path = document.createElementNS(svgNs, "path");
+    path.setAttribute(
+      "d",
+      "M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5L13 3.5zM8 13h8v1.8H8V13zm0 3.4h8v1.8H8v-1.8z"
+    );
+    icon.appendChild(path);
+
+    var label = document.createElement("span");
+    label.textContent = "Otvoriť celé PDF";
+
+    pdfMetaEl = document.createElement("small");
+
+    pdfEl = document.createElement("a");
+    pdfEl.id = "oznamy-lightbox-pdf";
+    pdfEl.target = "_blank";
+    pdfEl.rel = "noopener";
+    pdfEl.hidden = true;
+    pdfEl.appendChild(icon);
+    pdfEl.appendChild(label);
+    pdfEl.appendChild(pdfMetaEl);
+    return pdfEl;
+  }
+
+  function pagesLabel(pages) {
+    if (pages < 2) {
+      return "";
+    }
+    return pages + (pages < 5 ? " strany" : " strán");
+  }
+
+  // Tlačidlo sa ukáže len pri viacstranových PDF (figure má vtedy data-pdf).
+  function updatePdfLink(item) {
+    var url = item.getAttribute("data-pdf") || "";
+    var pages = parseInt(item.getAttribute("data-pdf-pages"), 10) || 0;
+
+    pdfEl.hidden = !url;
+    root.classList.toggle("has-pdf", !!url);
+    if (url) {
+      pdfEl.href = url;
+      pdfMetaEl.textContent = pagesLabel(pages);
+      pdfMetaEl.hidden = pages < 2;
+      pdfEl.setAttribute(
+        "aria-label",
+        "Otvoriť celé PDF" + (pages > 1 ? " (" + pagesLabel(pages) + ")" : "") + " v novom okne"
+      );
+    } else {
+      pdfEl.removeAttribute("href");
+    }
+  }
+
   // Listuje sa len v rámci jednej galérie, aby šípky neskákali do inej sekcie stránky.
   function collectItems(item) {
     var scope = item.closest(".oznamy-images") || document;
@@ -138,14 +197,15 @@
 
     imageEl.alt = item.getAttribute("data-alt") || "";
     imageEl.style.width = "";
-
+    updatePdfLink(item);
+    var heightLimit = item.getAttribute("data-pdf") ? "(100vh - 140px)" : "90vh";
     if (placeholder && placeholder !== fullSrc) {
       // Miniatúra sa zobrazí hneď a originál (až niekoľko MB) ju vymení po načítaní.
       // Pomer strán z miniatúry (alebo z jej width/height), aby sa pri výmene za originál nemenila veľkosť.
       var thumbW = thumb.naturalWidth || parseInt(thumb.getAttribute("width"), 10) || 0;
       var thumbH = thumb.naturalHeight || parseInt(thumb.getAttribute("height"), 10) || 0;
       if (thumbW > 0 && thumbH > 0) {
-        imageEl.style.width = "min(100%, " + ((90 * thumbW) / thumbH).toFixed(2) + "vh)";
+        imageEl.style.width = "min(100%, calc(" + heightLimit + " * " + (thumbW / thumbH).toFixed(4) + "))";
       }
       imageEl.classList.add("is-loading");
       imageEl.src = placeholder;
@@ -215,6 +275,7 @@
 
     loadToken++;
     root.hidden = true;
+    root.classList.remove("has-pdf");
     imageEl.removeAttribute("src");
     imageEl.style.width = "";
     document.body.style.overflow = savedBodyOverflow;
@@ -229,7 +290,7 @@
   }
 
   function trapTab(event) {
-    var focusable = [closeBtn, prevBtn, nextBtn].filter(function (el) {
+    var focusable = [closeBtn, prevBtn, nextBtn, pdfEl].filter(function (el) {
       return !el.hidden && !el.disabled;
     });
     if (!focusable.length) {

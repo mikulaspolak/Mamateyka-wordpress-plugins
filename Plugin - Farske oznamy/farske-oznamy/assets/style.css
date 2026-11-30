@@ -1603,9 +1603,86 @@ figure.oznamy-img-item img {
   opacity: 1;
 }
 
-#oznamy-lightbox button:focus-visible {
+#oznamy-lightbox button:focus-visible,
+#oznamy-lightbox a:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+
+/* Tlačidlo „Otvoriť celé PDF“ – len pri viacstranových PDF; obrázok sa zmenší, aby sa nekrylo. */
+#oznamy-lightbox.has-pdf {
+  padding-bottom: 96px;
+}
+
+#oznamy-lightbox.has-pdf img {
+  max-height: calc(100vh - 140px);
+}
+
+#oznamy-lightbox-pdf {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100000;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 11px 22px 11px 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: #1a1a1a;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#oznamy-lightbox-pdf:hover {
+  transform: translateX(-50%) translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color: #1a1a1a;
+}
+
+#oznamy-lightbox-pdf svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+#oznamy-lightbox-pdf small {
+  font-size: 0.85em;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+#oznamy-lightbox.has-pdf #oznamy-lightbox-counter {
+  bottom: auto;
+  top: 18px;
+  left: 20px;
+  transform: none;
+}
+
+@media (max-width: 600px) {
+  #oznamy-lightbox-pdf {
+    bottom: 14px;
+    padding: 10px 18px 10px 14px;
+    font-size: 0.95rem;
+  }
+
+  #oznamy-lightbox-pdf small {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #oznamy-lightbox-pdf {
+    transition: none;
+  }
 }
 
 .oznamy-lightbox-nav:disabled {

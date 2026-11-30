@@ -813,7 +813,7 @@ function oznamy_settings_page()
                             class="regular-text"
                             placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74tGDi8" />
                         <p class="description">
-                            <?php esc_html_e('Názov každého priameho podpriečinka verzie musí byť v tvare Oznamy_RRRR.MM.DD s platným nedeľným dátumom (napr. Oznamy_2026.07.19). Ostatné priečinky sa zobrazia v administračnom shortcodе ako chyby. Plugin automaticky vyberie najnovší použiteľný nedeľný oznam. Nedeľný oznam sa môže zobraziť už v sobotu od nastaveného času, ak Google Doc „Oznamy“ obsahuje neprázdny publikovateľný obsah. Obrázky sú voliteľné.', 'oznamy-gdocs'); ?>
+                            <?php esc_html_e('Názov každého priameho podpriečinka verzie musí byť v tvare Oznamy_RRRR.MM.DD s platným nedeľným dátumom (napr. Oznamy_2026.07.19). Ostatné priečinky sa zobrazia v administračnom shortcodе ako chyby. Plugin automaticky vyberie najnovší použiteľný nedeľný oznam. Nedeľný oznam sa môže zobraziť už v sobotu od nastaveného času, ak Google Doc „Oznamy“ obsahuje neprázdny publikovateľný obsah. Obrázky a PDF súbory sú voliteľné (z PDF sa zobrazí náhľad 1. strany).', 'oznamy-gdocs'); ?>
                         </p>
                         <p class="description">
                             <?php esc_html_e('ID nájdete v URL Google Drive priečinka (napr. drive.google.com/drive/folders/1BxiMVs0XRA5nF...). DÔLEŽITÉ: Koreňový priečinok MUSÍ byť zdieľaný s emailom Service Account-u (pole „client_email" z JSON, rola „Viewer" alebo vyššia).', 'oznamy-gdocs'); ?>
