@@ -79,6 +79,11 @@ if (!function_exists('rozpis_omsi_shortcode')) {
     );
   }
 
+  function rozpis_omsi_photo_cache_key()
+  {
+    return 'rozpis_omsi_photo_data_' . md5(serialize(rozpis_omsi_photo_files()));
+  }
+
   /**
    * URL originálu a veľkostí, ktoré WordPress k fotke naozaj vytvoril.
    * Malé originály nemajú napr. -300x300, preto sa URL nedá skladať z názvu súboru.
@@ -90,7 +95,8 @@ if (!function_exists('rozpis_omsi_shortcode')) {
       return $data;
     }
 
-    $cached = get_transient('rozpis_omsi_photo_data');
+    $cache_key = rozpis_omsi_photo_cache_key();
+    $cached = get_transient($cache_key);
     if (is_array($cached)) {
       $data = $cached;
       return $data;
@@ -120,14 +126,14 @@ if (!function_exists('rozpis_omsi_shortcode')) {
     }
 
     // Ak sa niektorá fotka v knižnici nenašla, cache je krátka, aby sa to čoskoro samo opravilo.
-    set_transient('rozpis_omsi_photo_data', $data, $complete ? 6 * HOUR_IN_SECONDS : 5 * MINUTE_IN_SECONDS);
+    set_transient($cache_key, $data, $complete ? 6 * HOUR_IN_SECONDS : 5 * MINUTE_IN_SECONDS);
 
     return $data;
   }
 
   function rozpis_omsi_flush_photo_data($value = null)
   {
-    delete_transient('rozpis_omsi_photo_data');
+    delete_transient(rozpis_omsi_photo_cache_key());
     return $value;
   }
   add_action('add_attachment', 'rozpis_omsi_flush_photo_data');
