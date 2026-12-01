@@ -74,7 +74,7 @@ if (!function_exists('rozpis_omsi_shortcode')) {
       'marian valabek' => '2026/08/Marian-Valabek.jpg',
       'jozef postenyi' => '2026/08/Jozef-Postenyi.jpg',
       'jan capla' => '2026/08/Jan-Capla.png',
-      'jan cvercko' => '2026/08/Jan-Cvercko.png',
+      'jan cvercko' => '2026/12/Jan-Cvercko.jpg',
       'robert flamik' => '2026/08/Robert-Flamik.png',
     );
   }
