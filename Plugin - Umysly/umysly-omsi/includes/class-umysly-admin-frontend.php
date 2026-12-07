@@ -219,9 +219,15 @@ class Umysly_Admin_Frontend
     {
         self::guard();
 
+        $mass_id = absint(self::post('mass_id'));
+        $before = $mass_id > 0 ? Umysly_DB::get_mass($mass_id) : null;
+        if ($mass_id > 0 && null === $before) {
+            self::fail('Táto omša už neexistuje. Obnovte stránku.', 404);
+        }
+
         // The priest is a hidden value that this UI never shows or changes.
         $validated = Umysly_Validator::validate_mass(array(
-            'time' => self::post('time'),
+            'time' => null === $before ? self::post('time') : $before['time'],
             'intention' => self::post('intention'),
             'donation' => self::post('donation'),
             'priest' => '',
@@ -231,17 +237,13 @@ class Umysly_Admin_Frontend
         }
         $values = $validated['values'];
 
-        $mass_id = absint(self::post('mass_id'));
         $rev = self::post('rev');
         $rev = '' === $rev ? null : absint($rev);
 
         Umysly_Snapshots::ensure_daily();
 
         if ($mass_id > 0) {
-            $before = Umysly_DB::get_mass($mass_id);
-            if (null === $before) {
-                self::fail('Táto omša už neexistuje. Obnovte stránku.', 404);
-            }
+            // Existing Mass times are immutable through the editor.
             $values['priest'] = $before['priest'];
             if (Umysly_Import::mass_values($before) === Umysly_Import::mass_values($values)) {
                 self::respond($before['date'], 'Bez zmeny.');

@@ -378,8 +378,19 @@
         type: "button",
         className:
           "umysly-admin__button is-danger umysly-admin__dialog-secondary",
-        text: options.secondary.label,
       });
+      secondary.appendChild(
+        el("span", {
+          className: "umysly-admin__dialog-label--desktop",
+          text: options.secondary.label,
+        }),
+      );
+      secondary.appendChild(
+        el("span", {
+          className: "umysly-admin__dialog-label--mobile",
+          text: options.secondary.mobileLabel || options.secondary.label,
+        }),
+      );
       secondary.addEventListener("click", options.secondary.onClick);
       actions.appendChild(secondary);
     }
@@ -406,6 +417,9 @@
       });
 
       clearErrors(form);
+      if (options.validate && !options.validate(form)) {
+        return;
+      }
       busy = true;
       submit.disabled = true;
       submit.textContent = "Ukladám…";
@@ -432,27 +446,32 @@
       dialog.setAttribute("open", "");
     }
 
-    var first = form.querySelector("input, textarea, select");
+    var first = form.querySelector(
+      'input:not([type="hidden"]), textarea, select',
+    );
     if (first) {
       first.focus();
     }
   }
 
-  function massFields(source) {
+  function timeField(value) {
+    return {
+      name: "time",
+      label: "Čas",
+      type: "text",
+      value: value,
+      required: true,
+      inputMode: "numeric",
+      maxLength: 5,
+      placeholder: "HH:MM, napr. 17:30",
+      pattern: "([01]?[0-9]|2[0-3]):[0-5][0-9]",
+      patternTitle: "Čas v 24-hodinovom formáte, napr. 17:30",
+      normalize: normalizeTime,
+    };
+  }
+
+  function intentionAndDonationFields(source) {
     return [
-      {
-        name: "time",
-        label: "Čas",
-        type: "text",
-        value: source.time,
-        required: true,
-        inputMode: "numeric",
-        maxLength: 5,
-        placeholder: "HH:MM, napr. 17:30",
-        pattern: "([01]?[0-9]|2[0-3]):[0-5][0-9]",
-        patternTitle: "Čas v 24-hodinovom formáte, napr. 17:30",
-        normalize: normalizeTime,
-      },
       {
         name: "intention",
         label: "Úmysel",
@@ -504,49 +523,208 @@
   }
 
   function openAddDialog() {
-    var month = selectedMonth();
-    var panel =
-      month &&
-      widget.querySelector('[data-umysly-intentions-panel="' + month + '"]');
-    if (!panel) {
-      return;
-    }
-
-    var options = Array.prototype.map.call(
-      panel.querySelectorAll(".umysly-intentions__day"),
+    var days = Array.prototype.map.call(
+      widget.querySelectorAll(".umysly-intentions__day[data-date]"),
       function (day) {
-        var number = day.querySelector(".umysly-intentions__day-number");
-        var weekday = day.querySelector(".umysly-intentions__weekday");
         return {
           value: day.getAttribute("data-date"),
-          label:
-            (number ? number.textContent : "") +
-            " " +
-            (weekday ? weekday.textContent : ""),
+          label: day.getAttribute("data-date-label"),
         };
       },
     );
+    if (!days.length) {
+      return;
+    }
+
+    var availableDates = {};
+    days.forEach(function (day) {
+      availableDates[day.value] = day.label || day.value;
+    });
+    days.sort(function (a, b) {
+      return a.value.localeCompare(b.value);
+    });
+
+    var minimum = days[0].value;
+    var maximum = days[days.length - 1].value;
+    var minimumDate = parseDate(minimum);
+    var maximumDate = parseDate(maximum);
+    var minMonth =
+      minimumDate.getUTCFullYear() * 12 + minimumDate.getUTCMonth();
+    var maxMonth =
+      maximumDate.getUTCFullYear() * 12 + maximumDate.getUTCMonth();
+    var activeMonth = selectedMonth() || minimum.slice(0, 7);
+    var initial = parseDate(activeMonth + "-01");
+    var month = initial.getUTCFullYear() * 12 + initial.getUTCMonth();
+    month = Math.max(minMonth, Math.min(maxMonth, month));
     var today = todayOnUserComputer();
-    var selected = options.some(function (option) {
-      return option.value === today;
-    })
-      ? today
-      : options[0].value;
+
+    var dateInput = el("input", { type: "hidden", name: "date" });
+    var calendar = el("div", {
+      className: "umysly-date-picker",
+      "data-umysly-date-picker": true,
+    });
+    var previous = el("button", {
+      type: "button",
+      className: "umysly-print__nav",
+      "aria-label": "Predchádzajúci mesiac",
+      text: "‹",
+    });
+    var next = el("button", {
+      type: "button",
+      className: "umysly-print__nav",
+      "aria-label": "Nasledujúci mesiac",
+      text: "›",
+    });
+    var title = el("strong", { className: "umysly-print__month" });
+    var weeks = el("div", {
+      className: "umysly-date-picker__weeks",
+      role: "group",
+      "aria-label": "Dni v mesiaci",
+    });
+    var selectedLabel = el("p", {
+      className: "umysly-date-picker__selected",
+      text: "Vyberte deň.",
+      "aria-live": "polite",
+    });
+    var dateError = el("span", {
+      className: "umysly-admin__field-error",
+      "data-error-for": "date",
+      hidden: true,
+    });
+
+    calendar.appendChild(
+      el("span", { className: "umysly-date-picker__label", text: "Deň" }),
+    );
+    calendar.appendChild(dateInput);
+    calendar.appendChild(
+      el("div", { className: "umysly-print__head" }, [previous, title, next]),
+    );
+
+    var weekdays = el("div", {
+      className: "umysly-print__weekdays",
+      "aria-hidden": "true",
+    });
+    ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].forEach(function (name) {
+      weekdays.appendChild(el("span", { text: name }));
+    });
+    calendar.appendChild(weekdays);
+    calendar.appendChild(weeks);
+    calendar.appendChild(selectedLabel);
+    calendar.appendChild(dateError);
+
+    function renderCalendar() {
+      var year = Math.floor(month / 12);
+      var monthIndex = month % 12;
+      title.textContent = MONTH_NAMES[monthIndex] + " " + year;
+      previous.disabled = month <= minMonth;
+      next.disabled = month >= maxMonth;
+      weeks.textContent = "";
+
+      var firstDay = new Date(Date.UTC(year, monthIndex, 1));
+      var leading = (firstDay.getUTCDay() + 6) % 7;
+      var dayCount = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+      var rowCount = Math.ceil((leading + dayCount) / 7);
+
+      for (var rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+        var row = el("div", {
+          className: "umysly-date-picker__week",
+          role: "group",
+          "aria-label": "Týždeň " + (rowIndex + 1),
+        });
+
+        for (var column = 0; column < 7; column += 1) {
+          var dayNumber = rowIndex * 7 + column - leading + 1;
+          if (dayNumber < 1 || dayNumber > dayCount) {
+            row.appendChild(
+              el("span", {
+                className: "umysly-date-picker__blank",
+                "aria-hidden": "true",
+              }),
+            );
+            continue;
+          }
+
+          var date = formatDate(new Date(Date.UTC(year, monthIndex, dayNumber)));
+          var dateObject = parseDate(date);
+          var weekday = dateObject.getUTCDay();
+          var classes = "umysly-date-picker__day";
+          if (date === today) {
+            classes += " is-today";
+          }
+          var dayButton = el("button", {
+            type: "button",
+            className: classes,
+            text: dayNumber,
+            "data-date": date,
+            "aria-label":
+              WEEKDAY_NAMES[weekday] +
+              " " +
+              dateObject.getUTCDate() +
+              "." +
+              (dateObject.getUTCMonth() + 1) +
+              "." +
+              year,
+            "aria-pressed": date === dateInput.value ? "true" : "false",
+            disabled: !availableDates[date],
+          });
+          row.appendChild(dayButton);
+        }
+
+        weeks.appendChild(row);
+      }
+    }
+
+    function selectDate(date) {
+      dateInput.value = date;
+      selectedLabel.textContent = "Vybraný deň: " + availableDates[date];
+      dateError.hidden = true;
+      renderCalendar();
+    }
+
+    previous.addEventListener("click", function () {
+      if (month > minMonth) {
+        month -= 1;
+        renderCalendar();
+      }
+    });
+    next.addEventListener("click", function () {
+      if (month < maxMonth) {
+        month += 1;
+        renderCalendar();
+      }
+    });
+    weeks.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-date]");
+      if (button && !button.disabled) {
+        selectDate(button.getAttribute("data-date"));
+      }
+    });
+    renderCalendar();
 
     openDialog({
       title: "Pridať omšu",
-      fields: [
-        {
-          name: "date",
-          label: "Deň",
-          type: "select",
-          options: options,
-          value: selected,
-        },
-      ].concat(massFields({ time: "", intention: "", donation: "" })),
-      submitLabel: "Uložiť",
+      subtitle: "Vyberte deň v kalendári a zadajte čas omše.",
+      body: calendar,
+      fields: [timeField("")],
+      submitLabel: "Pridať omšu",
       action: "umysly_admin_save_mass",
       params: { mass_id: 0 },
+      validate: function () {
+        if (dateInput.value) {
+          return true;
+        }
+
+        dateError.textContent = "Vyberte deň.";
+        dateError.hidden = false;
+        var firstAvailable = weeks.querySelector(
+          ".umysly-date-picker__day:not(:disabled)",
+        );
+        if (firstAvailable) {
+          firstAvailable.focus();
+        }
+
+        return false;
+      },
     });
   }
 
@@ -561,8 +739,9 @@
 
     openDialog({
       title: "Upraviť omšu",
-      subtitle: day.getAttribute("data-date-label"),
-      fields: massFields(source),
+      subtitle:
+        day.getAttribute("data-date-label") + " · " + source.time,
+      fields: intentionAndDonationFields(source),
       submitLabel: "Uložiť",
       action: "umysly_admin_save_mass",
       params: {
@@ -571,6 +750,7 @@
       },
       secondary: {
         label: "Odstrániť omšu",
+        mobileLabel: "Odstrániť",
         onClick: function () {
           openDeleteDialog(day, row);
         },
@@ -638,6 +818,9 @@
   var MONTH_NAMES = [
     "Január", "Február", "Marec", "Apríl", "Máj", "Jún",
     "Júl", "August", "September", "Október", "November", "December",
+  ];
+  var WEEKDAY_NAMES = [
+    "nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota",
   ];
   var DAY_MS = 86400000;
 

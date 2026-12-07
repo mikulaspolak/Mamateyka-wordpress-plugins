@@ -370,6 +370,10 @@
   margin-right: auto;
 }
 
+.umysly-admin__dialog-label--mobile {
+  display: none;
+}
+
 .umysly-admin__dialog-actions .umysly-admin__button {
   min-height: 44px;
   padding-right: 1.1rem;
@@ -523,6 +527,83 @@
   font-weight: 600;
 }
 
+.umysly-date-picker {
+  display: grid;
+  min-width: 0;
+  gap: 0.55rem;
+}
+
+.umysly-date-picker__label {
+  color: #36576c;
+  font-weight: 600;
+}
+
+.umysly-date-picker__weeks {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.umysly-date-picker__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.15rem;
+}
+
+.umysly-date-picker__blank,
+.umysly-date-picker__day {
+  min-width: 0;
+  min-height: 2.45rem;
+}
+
+.umysly-date-picker__day {
+  display: grid;
+  width: 100%;
+  place-items: center;
+  padding: 0.25rem 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #1d2630;
+  cursor: pointer;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.umysly-date-picker__day:hover:not(:disabled),
+.umysly-date-picker__day:focus-visible {
+  border-color: #b8d3df;
+  background: #f3f8fa;
+}
+
+.umysly-date-picker__day:focus-visible {
+  outline: 3px solid rgb(83 120 145 / 35%);
+  outline-offset: 1px;
+}
+
+.umysly-date-picker__day.is-today {
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.umysly-date-picker__day[aria-pressed="true"],
+.umysly-date-picker__day[aria-pressed="true"]:hover,
+.umysly-date-picker__day[aria-pressed="true"]:focus-visible {
+  border-color: #537891;
+  background: #537891;
+  color: #fff;
+}
+
+.umysly-date-picker__day:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
+.umysly-date-picker__selected {
+  margin: 0;
+  color: #36576c;
+  font-weight: 600;
+}
+
 @media (max-width: 600px) {
   .umysly-admin .umysly-intentions__list li {
     grid-template-columns: 3.2rem minmax(0, 1fr) 3.1rem 2.5rem;
@@ -551,10 +632,29 @@
     margin-left: 0;
   }
 
+  .umysly-admin__dialog-actions {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+  }
+
+  .umysly-admin__dialog-actions .umysly-admin__button {
+    min-width: 0;
+    flex: 0 1 auto;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    white-space: nowrap;
+  }
+
   .umysly-admin__dialog-secondary {
-    order: 3;
-    flex: 0 0 100%;
-    margin-right: 0;
+    margin-right: auto;
+  }
+
+  .umysly-admin__dialog-label--desktop {
+    display: none;
+  }
+
+  .umysly-admin__dialog-label--mobile {
+    display: inline;
   }
 
   .umysly-admin__summary {

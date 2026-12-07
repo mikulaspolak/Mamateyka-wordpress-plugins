@@ -458,6 +458,10 @@
 }
 
 @media (max-width: 600px) {
+  .umysly-intentions__list {
+    gap: 0.65rem;
+  }
+
   .umysly-intentions__search {
     flex: 0 0 100%;
     width: 100%;
