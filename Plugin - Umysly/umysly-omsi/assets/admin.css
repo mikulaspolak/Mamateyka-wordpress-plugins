@@ -13,13 +13,29 @@
   color: #754000;
 }
 
-/* The add button sits at the right end of the controls row (month picker + search). */
-.umysly-admin .umysly-admin__add {
-  margin-left: auto;
+/* The add and print buttons sit at the right end of the controls row (month picker + search). */
+.umysly-admin .umysly-admin__add,
+.umysly-admin .umysly-admin__print {
   min-height: 44px;
   padding-right: 1.1rem;
   padding-left: 1.1rem;
   border-radius: 24px;
+}
+
+.umysly-admin .umysly-admin__add {
+  margin-left: auto;
+}
+
+.umysly-admin .umysly-admin__print {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: -0.35rem;
+}
+
+.umysly-admin .umysly-admin__print svg {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 /* Buttons */
@@ -41,8 +57,7 @@
 }
 
 .umysly-admin__button:focus-visible,
-.umysly-admin__icon-button:focus-visible,
-.umysly-admin__toast-button:focus-visible {
+.umysly-admin__icon-button:focus-visible {
   outline: 3px solid rgb(83 120 145 / 35%);
   outline-offset: 2px;
 }
@@ -389,78 +404,123 @@
   background: #8c3831;
 }
 
-.umysly-admin__toast-button {
-  flex: 0 0 auto;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid rgb(255 255 255 / 60%);
-  border-radius: 6px;
-  background: transparent;
-  color: #fff;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
+/* Week picker of the print dialog */
+.umysly-print__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
-.umysly-admin__toast-button:hover {
-  background: rgb(255 255 255 / 15%);
+.umysly-print__month {
+  color: #123653;
+  font-size: 1.05rem;
 }
 
-/* Recent changes */
-.umysly-admin__changes {
-  margin: 1.25rem 0 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid #d5e8f1;
-  border-radius: 8px;
+.umysly-print__nav {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #b8d3df;
+  border-radius: 50%;
   background: #fff;
-}
-
-.umysly-admin__changes summary {
   color: #36576c;
   cursor: pointer;
-  font-weight: 700;
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
 }
 
-.umysly-admin__changes-list {
+.umysly-print__nav:hover:not(:disabled),
+.umysly-print__nav:focus-visible {
+  background: #edf4f7;
+}
+
+.umysly-print__nav:focus-visible,
+.umysly-print__week:focus-visible {
+  outline: 3px solid rgb(83 120 145 / 35%);
+  outline-offset: 2px;
+}
+
+.umysly-print__nav:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.umysly-print__weekdays,
+.umysly-print__week {
   display: grid;
-  gap: 0;
-  margin: 0.6rem 0 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.umysly-print__weekdays {
+  margin-bottom: -0.55rem;
+  color: #718899;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.umysly-print__weeks {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.umysly-print__week {
+  width: 100%;
   padding: 0;
-  list-style: none;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #1d2630;
+  cursor: pointer;
+  font: inherit;
 }
 
-.umysly-admin__changes-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-  padding: 0.45rem 0;
-  border-bottom: 1px solid #e2e8eb;
+.umysly-print__week:hover:not(:disabled) {
+  border-color: #b8d3df;
+  background: #f3f8fa;
 }
 
-.umysly-admin__changes-list li:last-child {
-  border-bottom: 0;
+.umysly-print__week[aria-pressed="true"] {
+  border-color: #537891;
+  background: #537891;
+  color: #fff;
 }
 
-.umysly-admin__change-time {
-  color: #718899;
-  font-size: 0.85rem;
-  white-space: nowrap;
+.umysly-print__week[aria-pressed="true"]:hover:not(:disabled),
+.umysly-print__week[aria-pressed="true"]:focus-visible {
+  border-color: #3f657e;
+  background: #3f657e;
+  color: #fff;
 }
 
-.umysly-admin__change-text {
-  min-width: 0;
-  flex: 1 1 14rem;
-  overflow-wrap: anywhere;
+.umysly-print__week:disabled {
+  cursor: default;
+  opacity: 0.3;
 }
 
-.umysly-admin__change-state {
-  color: #718899;
-  font-style: italic;
+.umysly-print__day {
+  padding: 0.55rem 0;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
-.umysly-admin__changes-empty {
-  margin: 0.6rem 0 0;
-  color: #718899;
+.umysly-print__day.is-outside {
+  opacity: 0.45;
+}
+
+.umysly-print__day.is-today {
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.umysly-print__selected {
+  margin: 0;
+  color: #36576c;
+  font-weight: 600;
 }
 
 @media (max-width: 600px) {
@@ -483,9 +543,11 @@
     font-size: 0.85rem;
   }
 
-  .umysly-admin .umysly-admin__add {
+  .umysly-admin .umysly-admin__add,
+  .umysly-admin .umysly-admin__print {
     order: -1;
-    flex: 0 0 100%;
+    flex: 1 1 calc(50% - 0.5rem);
+    justify-content: center;
     margin-left: 0;
   }
 

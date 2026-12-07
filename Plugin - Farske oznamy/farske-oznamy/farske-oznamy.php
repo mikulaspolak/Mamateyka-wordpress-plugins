@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Farské oznamy
  * Description: Automatically fetches parish announcements from Google Docs.
- * Version:     1.148.0
+ * Version:     1.149.0
  * Requires at least: 5.9
  * Requires PHP: 7.0
  * Author:      Mikulas Polak
@@ -11,6 +11,7 @@
  * Text Domain: oznamy-gdocs
  *
  * Changelog:
+ *   1.149.0 - Release package generated.
  *   1.148.0 - Release package generated.
  *   1.147.0 - Release package generated.
  *   1.146.0 - Release package generated.
@@ -169,8 +170,8 @@ if (! defined('ABSPATH')) {
 
 define('OZNAMY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OZNAMY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('OZNAMY_VERSION', '1.148.0');
-define('OZNAMY_DB_VERSION', '1.148.0');
+define('OZNAMY_VERSION', '1.149.0');
+define('OZNAMY_DB_VERSION', '1.149.0');
 define('OZNAMY_OPTION_KEY', 'oznamy_settings');
 define('OZNAMY_CACHE_KEY_PREFIX', 'oznamy_cache_');
 define('OZNAMY_HISTORY_KEY', 'oznamy_sync_history');

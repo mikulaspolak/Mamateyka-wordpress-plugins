@@ -2607,7 +2607,7 @@ class Oznamy_Shortcode
             define('DONOTCACHEPAGE', true);
         }
 
-        $label = 'Obnoviť farské oznamy a úmysly omší';
+        $label = 'Obnoviť farské oznamy';
         $nonce = wp_create_nonce('oznamy_frontend_refresh');
         $ajax_url = esc_url(admin_url('admin-ajax.php'));
 

@@ -345,7 +345,7 @@ class Umysly_Admin_Pages
 
         echo '<tr><th scope="row"><label for="umysly-retention">Uchovávať zálohy (dni)</label></th><td>'
             . '<input id="umysly-retention" name="retention_days" type="number" min="7" max="365" value="' . (int) $settings['retention_days'] . '">'
-            . '<p class="description">Platí pre automatické zálohy a históriu zmien. Ručné zálohy ostávajú.</p></td></tr>';
+            . '<p class="description">Platí pre automatické zálohy. Ručné zálohy ostávajú.</p></td></tr>';
 
         echo '</tbody></table><p><button type="submit" class="button button-primary">Uložiť nastavenia</button></p></form>';
     }
@@ -426,7 +426,6 @@ class Umysly_Admin_Pages
             $plan['masses']['changed'],
             $plan['masses']['removed']
         );
-        Umysly_Changelog::log(Umysly_Changelog::ACTION_IMPORT, $summary);
         Umysly_Cache::purge();
         delete_transient('umysly_import_' . $token);
 
@@ -502,7 +501,6 @@ class Umysly_Admin_Pages
             self::redirect('backups', 'error', $result->get_error_message());
         }
 
-        Umysly_Changelog::log(Umysly_Changelog::ACTION_RESTORE, sprintf('Obnovená záloha č. %d (%d dní, %d omší).', $id, $result['days'], $result['masses']));
         Umysly_Cache::purge();
 
         self::redirect('backups', 'success', 'Databáza bola obnovená zo zálohy. Predchádzajúci stav je uložený ako záloha „Pred obnovením“.');

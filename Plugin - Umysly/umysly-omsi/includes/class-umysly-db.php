@@ -35,13 +35,6 @@ class Umysly_DB
         return $wpdb->prefix . 'umysly_snapshots';
     }
 
-    public static function changes_table()
-    {
-        global $wpdb;
-
-        return $wpdb->prefix . 'umysly_changes';
-    }
-
     /**
      * Create or upgrade the tables.
      *
@@ -56,7 +49,6 @@ class Umysly_DB
         $days = self::days_table();
         $masses = self::masses_table();
         $snapshots = self::snapshots_table();
-        $changes = self::changes_table();
 
         dbDelta("CREATE TABLE {$days} (
   day_date date NOT NULL,
@@ -94,19 +86,6 @@ class Umysly_DB
   KEY created_at (created_at)
 ) {$charset};");
 
-        dbDelta("CREATE TABLE {$changes} (
-  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  created_at datetime NOT NULL,
-  action varchar(20) NOT NULL,
-  entity_key varchar(40) NOT NULL DEFAULT '',
-  summary varchar(500) NOT NULL DEFAULT '',
-  before_json longtext NULL,
-  after_json longtext NULL,
-  undone_at datetime NULL,
-  PRIMARY KEY  (id),
-  KEY created_at (created_at)
-) {$charset};");
-
         self::migrate_days_table();
     }
 
@@ -137,6 +116,9 @@ class Umysly_DB
             )
         );
 
+        // The change log with the "undo" feature was removed; its table is no longer used.
+        $wpdb->query('DROP TABLE IF EXISTS ' . $wpdb->prefix . 'umysly_changes');
+
         $wpdb->suppress_errors($suppress);
     }
 
@@ -147,7 +129,7 @@ class Umysly_DB
     {
         global $wpdb;
 
-        foreach (array(self::changes_table(), self::snapshots_table(), self::masses_table(), self::days_table()) as $table) {
+        foreach (array(self::snapshots_table(), self::masses_table(), self::days_table()) as $table) {
             $wpdb->query("DROP TABLE IF EXISTS {$table}");
         }
     }

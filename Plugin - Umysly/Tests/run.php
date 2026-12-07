@@ -304,5 +304,43 @@ if (is_file($december_path)) {
     same(0, $december_missing, 'every December Mass has an intention');
 }
 
+// --- Print ------------------------------------------------------------------
+require $includes . 'class-umysly-pdf.php';
+require $includes . 'class-umysly-print.php';
+
+$pdf_font = new Umysly_Pdf();
+$pdf_font->add_font('regular', dirname(__DIR__) . '/umysly-omsi/fonts/NotoSans-Regular.ttf');
+check($pdf_font->text_width('regular', 10, '†') !== $pdf_font->text_width('regular', 10, '?'), 'PDF font contains a distinct dagger glyph');
+
+same('2027-01-11', Umysly_Print::week_start('2027-01-11'), 'Monday starts its own week');
+same('2027-01-11', Umysly_Print::week_start('2027-01-17'), 'Sunday belongs to the week that started on Monday');
+same('2026-12-28', Umysly_Print::week_start('2027-01-01'), 'week start crosses the year boundary');
+same('2027-01-17', Umysly_Print::week_end('2027-01-11'), 'week ends on Sunday');
+same('umysly-2027-01-11-2027-01-17.pdf', Umysly_Print::filename('2027-01-11'), 'print file name');
+
+$range = array('2026-12-01', '2027-12-31');
+same('2027-01-04', Umysly_Print::picker_range($range, '2026-12-30')['default'], 'default week is the next Monday on a Wednesday');
+same('2027-01-04', Umysly_Print::picker_range($range, '2026-12-28')['default'], 'default week is the following one on a Monday');
+same('2027-01-04', Umysly_Print::picker_range($range, '2027-01-03')['default'], 'default week starts the next day on a Sunday');
+same('2026-11-30', Umysly_Print::picker_range($range, '2026-05-01')['default'], 'default week is clamped to the first week of the data');
+same('2027-12-27', Umysly_Print::picker_range($range, '2028-03-01')['default'], 'default week is clamped to the last week of the data');
+same(array('from' => '2026-12-01', 'to' => '2027-12-31'), array_intersect_key(Umysly_Print::picker_range($range, '2027-01-01'), array('from' => 1, 'to' => 1)), 'picker range comes from the data');
+
+$print_days = array(
+    '2027-01-04' => day('2027-01-04', '', '', array()),
+    '2027-01-05' => day('2027-01-05', 'spomienka', 'Sv. Šimon', array(mass('17:30', 'Za † Štefana Žiaka', '12.50'), mass('18:30', str_repeat('Dlhý úmysel ', 40) . str_repeat('x', 400), '10.00'))),
+);
+$print_pdf = Umysly_Print::week_pdf($print_days, '2027-01-04');
+check(0 === strpos($print_pdf, '%PDF-1.4') && false !== strpos($print_pdf, '%%EOF'), 'week PDF is a PDF document');
+same(1, preg_match_all('/\/Type \/Page \/Parent/', $print_pdf), 'a week with long text still fits on one page');
+check(false !== strpos($print_pdf, '/MediaBox [0 0 595.276 841.89]'), 'week PDF is A4');
+
+$print_many = array();
+for ($i = 0; $i < 7; $i++) {
+    $date = (new DateTimeImmutable('2027-01-04'))->modify("+$i days")->format('Y-m-d');
+    $print_many[$date] = day($date, '', '', array_fill(0, 6, mass('17:30', str_repeat('Veľmi dlhý úmysel ', 60))));
+}
+check(preg_match_all('/\/Type \/Page \/Parent/', Umysly_Print::week_pdf($print_many, '2027-01-04')) > 1, 'an impossible amount of text continues on the next page');
+
 echo "\nPassed: {$GLOBALS['passed']}, failed: {$GLOBALS['failed']}\n";
 exit($GLOBALS['failed'] > 0 ? 1 : 0);

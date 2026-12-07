@@ -55,19 +55,22 @@ class Umysly_Admin_Frontend
         wp_enqueue_script('umysly-admin');
 
         $today = wp_date('Y-m-d');
-        $months = Umysly_Schedule::by_month(Umysly_DB::get_days());
+        $all_days = Umysly_DB::get_days();
+        $months = Umysly_Schedule::by_month($all_days);
         if (empty($months)) {
             return self::notice('Databáza je zatiaľ prázdna. Importujte súbor CSV v administrácii WordPressu (Úmysly omší → Import / Export).');
         }
 
+        $print = Umysly_Print::picker_range(array_keys($all_days), $today);
+
         $output = '<div class="umysly-admin" data-umysly-admin'
             . ' data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"'
             . ' data-nonce="' . esc_attr(wp_create_nonce(self::nonce_action($page_id))) . '"'
-            . ' data-page-id="' . (int) $page_id . '">'
+            . ' data-page-id="' . (int) $page_id . '"'
+            . ' data-print-from="' . esc_attr($print['from']) . '"'
+            . ' data-print-to="' . esc_attr($print['to']) . '"'
+            . ' data-print-default="' . esc_attr($print['default']) . '">'
             . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today))
-            . '<details class="umysly-admin__changes" data-umysly-changes>'
-            . self::changes_html()
-            . '</details>'
             . '<dialog class="umysly-admin__dialog" data-umysly-dialog aria-labelledby="umysly-dialog-title"></dialog>'
             . '<div class="umysly-admin__toast" data-umysly-toast role="status" aria-live="polite" hidden></div>'
             . '</div>';
@@ -203,7 +206,7 @@ class Umysly_Admin_Frontend
      */
     public static function register_ajax()
     {
-        foreach (array('save_mass', 'delete_mass', 'save_day', 'undo') as $operation) {
+        foreach (array('save_mass', 'delete_mass', 'save_day', 'print') as $operation) {
             add_action('wp_ajax_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
             add_action('wp_ajax_nopriv_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
         }
@@ -241,19 +244,13 @@ class Umysly_Admin_Frontend
             }
             $values['priest'] = $before['priest'];
             if (Umysly_Import::mass_values($before) === Umysly_Import::mass_values($values)) {
-                self::respond($before['date'], 'Bez zmeny.', 0);
+                self::respond($before['date'], 'Bez zmeny.');
             }
 
             $after = Umysly_DB::update_mass($mass_id, $values, $rev);
             if (is_wp_error($after)) {
                 self::fail_from_error($after);
             }
-            $log_id = Umysly_Changelog::log(
-                Umysly_Changelog::ACTION_MASS_EDIT,
-                'Upravená omša ' . Umysly_Changelog::describe_mass($after),
-                self::snapshot_mass($before),
-                self::snapshot_mass($after)
-            );
             $message = 'Omša uložená.';
         } else {
             $date = Umysly_Validator::normalize_date(self::post('date'));
@@ -264,16 +261,10 @@ class Umysly_Admin_Frontend
             if (is_wp_error($after)) {
                 self::fail_from_error($after);
             }
-            $log_id = Umysly_Changelog::log(
-                Umysly_Changelog::ACTION_MASS_ADD,
-                'Pridaná omša ' . Umysly_Changelog::describe_mass($after),
-                null,
-                self::snapshot_mass($after)
-            );
             $message = 'Omša pridaná.';
         }
 
-        self::respond($after['date'], $message, $log_id);
+        self::respond($after['date'], $message);
     }
 
     /**
@@ -293,14 +284,7 @@ class Umysly_Admin_Frontend
             self::fail_from_error($deleted);
         }
 
-        $log_id = Umysly_Changelog::log(
-            Umysly_Changelog::ACTION_MASS_DELETE,
-            'Zmazaná omša ' . Umysly_Changelog::describe_mass($deleted),
-            self::snapshot_mass($deleted),
-            null
-        );
-
-        self::respond($deleted['date'], 'Omša zmazaná.', $log_id);
+        self::respond($deleted['date'], 'Omša zmazaná.');
     }
 
     /**
@@ -328,7 +312,7 @@ class Umysly_Admin_Frontend
             self::fail('Tento deň v databáze neexistuje.', 404);
         }
         if (Umysly_Import::day_attributes($before) === $validated['values']) {
-            self::respond($date, 'Bez zmeny.', 0);
+            self::respond($date, 'Bez zmeny.');
         }
 
         Umysly_Snapshots::ensure_daily();
@@ -339,34 +323,46 @@ class Umysly_Admin_Frontend
             self::fail_from_error($after);
         }
 
-        $log_id = Umysly_Changelog::log(
-            Umysly_Changelog::ACTION_DAY_EDIT,
-            'Upravený deň ' . Umysly_Schedule::long_date($date),
-            self::snapshot_day($before),
-            self::snapshot_day($after)
-        );
-
-        self::respond($date, 'Deň uložený.', $log_id);
+        self::respond($date, 'Deň uložený.');
     }
 
     /**
+     * Send the printable PDF of one Monday-Sunday week as a download. Errors are answered as JSON.
+     *
      * @return void
      */
-    public static function ajax_undo()
+    public static function ajax_print()
     {
         self::guard();
 
-        $result = Umysly_Changelog::undo(absint(self::post('change_id')));
-        if (is_wp_error($result)) {
-            self::fail_from_error($result);
+        $date = Umysly_Validator::normalize_date(self::post('week'));
+        if (null === $date) {
+            self::fail('Neplatný týždeň.', 400);
         }
 
-        if ('' === $result['date']) {
-            Umysly_Cache::purge();
-            wp_send_json_success(array('message' => $result['summary'], 'changes_html' => self::changes_html()));
+        $monday = Umysly_Print::week_start($date);
+        $days = Umysly_DB::get_days($monday, Umysly_Print::week_end($monday));
+        if (empty($days)) {
+            self::fail('Pre tento týždeň nie sú v databáze žiadne dni.', 404);
         }
 
-        self::respond($result['date'], $result['summary'], 0);
+        try {
+            $pdf = Umysly_Print::week_pdf($days, $monday);
+        } catch (RuntimeException $exception) {
+            self::fail('PDF sa nepodarilo vytvoriť: ' . $exception->getMessage(), 500);
+        }
+
+        // Stray output (notices, whitespace) would corrupt the PDF.
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        nocache_headers();
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="' . Umysly_Print::filename($monday) . '"');
+        header('Content-Length: ' . strlen($pdf));
+        header('X-Content-Type-Options: nosniff');
+        echo $pdf; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary PDF.
+        exit;
     }
 
     /**
@@ -463,7 +459,7 @@ class Umysly_Admin_Frontend
      */
     private static function fail_from_error(WP_Error $error)
     {
-        $codes = array('conflict' => 409, 'missing' => 404, 'no_day' => 404, 'gone' => 409, 'changed' => 409, 'exists' => 409, 'done' => 409, 'duplicate' => 422);
+        $codes = array('conflict' => 409, 'missing' => 404, 'no_day' => 404, 'duplicate' => 422);
         $code = $error->get_error_code();
         $fields = 'duplicate' === $code ? array('time' => $error->get_error_message()) : array();
 
@@ -475,10 +471,9 @@ class Umysly_Admin_Frontend
      *
      * @param string $date
      * @param string $message
-     * @param int $log_id
      * @return void
      */
-    private static function respond($date, $message, $log_id)
+    private static function respond($date, $message)
     {
         Umysly_Cache::purge();
 
@@ -492,57 +487,7 @@ class Umysly_Admin_Frontend
             'month' => $month,
             'date' => $date,
             'panel_html' => Umysly_Renderer::month_panel($month, $days, array('mode' => 'admin', 'today' => wp_date('Y-m-d')), false),
-            'changes_html' => self::changes_html(),
-            'undo_id' => (int) $log_id,
         ));
-    }
-
-    /**
-     * @return string Inner markup of the "recent changes" section.
-     */
-    private static function changes_html()
-    {
-        $rows = Umysly_Changelog::recent(20);
-        $output = '<summary>Posledné zmeny</summary>';
-
-        if (empty($rows)) {
-            return $output . '<p class="umysly-admin__changes-empty">Zatiaľ tu nie sú žiadne zmeny.</p>';
-        }
-
-        $output .= '<ul class="umysly-admin__changes-list">';
-        foreach ($rows as $row) {
-            $when = get_date_from_gmt($row['created_at'], 'j.n.Y H:i');
-            $output .= '<li><span class="umysly-admin__change-time">' . esc_html($when) . '</span>'
-                . '<span class="umysly-admin__change-text">' . esc_html($row['summary']) . '</span>';
-
-            if (! empty($row['undone_at'])) {
-                $output .= '<span class="umysly-admin__change-state">vrátené</span>';
-            } elseif (Umysly_Changelog::is_undoable($row['action'])) {
-                $output .= '<button type="button" class="umysly-admin__button is-secondary" data-umysly-action="undo"'
-                    . ' data-change-id="' . (int) $row['id'] . '">Vrátiť</button>';
-            }
-            $output .= '</li>';
-        }
-
-        return $output . '</ul>';
-    }
-
-    /**
-     * @param array $mass
-     * @return array<string, mixed>
-     */
-    private static function snapshot_mass(array $mass)
-    {
-        return array_merge(array('date' => $mass['date']), Umysly_Import::mass_values($mass));
-    }
-
-    /**
-     * @param array $day
-     * @return array<string, string>
-     */
-    private static function snapshot_day(array $day)
-    {
-        return array_merge(array('date' => $day['date']), Umysly_Import::day_attributes($day));
     }
 
     /**

@@ -8,8 +8,8 @@ for the Mamateyka website.
 - **Farske oznamy** — parish announcements and image galleries from Google Drive.
 - **Umysly omsi** — standalone, database based Mass intentions and parish
   liturgical calendar (no Google Drive): public list `[umysly-svatych-omsi-nove]`,
-  password protected editing `[umysly-svatych-omsi-admin]`, CSV import / export
-  and snapshots.
+  password protected editing `[umysly-svatych-omsi-admin]` (with a printable
+  A4 PDF of any Monday–Sunday week), CSV import / export and snapshots.
 - **Knizica Mamateyka** — a small library catalogue and reservation plugin.
 - **Hero Carousel Mini Plugin** — a carousel for selected website content.
 - **Breakdance Elements by Miki** — custom Breakdance elements (section

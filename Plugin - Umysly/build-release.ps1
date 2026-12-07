@@ -19,7 +19,7 @@ function Write-Utf8Text {
 }
 
 # Only these paths are ever packaged - Tests, Databases and Build Scripts can never leak into the plugin zip.
-$packageIncludes = @('uninstall.php', 'admin', 'assets', 'includes', "$pluginSlug.php")
+$packageIncludes = @('uninstall.php', 'admin', 'assets', 'fonts', 'includes', "$pluginSlug.php")
 $requiredEntries = @(
     'uninstall.php',
     'admin/class-umysly-admin-pages.php',
@@ -28,9 +28,14 @@ $requiredEntries = @(
     'assets/admin.css',
     'assets/admin.js',
     'assets/gate.css',
+    'fonts/NotoSans-Regular.ttf',
+    'fonts/NotoSans-Bold.ttf',
+    'fonts/OFL.txt',
     'includes/class-umysly-db.php',
     'includes/class-umysly-csv.php',
     'includes/class-umysly-public.php',
+    'includes/class-umysly-pdf.php',
+    'includes/class-umysly-print.php',
     'includes/class-umysly-admin-frontend.php'
 )
 $disallowedEntryPatterns = @('*.zip', '*.csv', '.git/*', '.vscode/*', '.idea/*', 'Tests/*', 'Databases/*', 'Build Scripts/*', 'build-release.ps1')

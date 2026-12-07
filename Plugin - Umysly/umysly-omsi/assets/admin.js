@@ -9,7 +9,6 @@
   var widget = root.querySelector("[data-umysly-intentions]");
   var dialog = root.querySelector("[data-umysly-dialog]");
   var toast = root.querySelector("[data-umysly-toast]");
-  var changes = root.querySelector("[data-umysly-changes]");
   var toastTimer = null;
   var lastTrigger = null;
   var busy = false;
@@ -25,7 +24,8 @@
   // Accepts 17:30, 7:30, 17.30, 1730 and 930; anything else is left for the validation to report.
   function normalizeTime(value) {
     var text = value.trim();
-    var match = /^(\d{1,2})[:.](\d{2})$/.exec(text) || /^(\d{1,2})(\d{2})$/.exec(text);
+    var match =
+      /^(\d{1,2})[:.](\d{2})$/.exec(text) || /^(\d{1,2})(\d{2})$/.exec(text);
     if (!match) {
       return value;
     }
@@ -105,31 +105,18 @@
     return { success: false, data: { message: message, fields: {} } };
   }
 
-  function showToast(message, undoId, isError) {
+  function showToast(message, isError) {
     window.clearTimeout(toastTimer);
     toast.textContent = "";
     toast.className = "umysly-admin__toast" + (isError ? " is-error" : "");
     toast.appendChild(el("span", { text: message }));
-
-    if (undoId) {
-      var undo = el("button", {
-        type: "button",
-        className: "umysly-admin__toast-button",
-        text: "Vrátiť späť",
-      });
-      undo.addEventListener("click", function () {
-        undo.disabled = true;
-        undoChange(undoId);
-      });
-      toast.appendChild(undo);
-    }
 
     toast.hidden = false;
     toastTimer = window.setTimeout(
       function () {
         toast.hidden = true;
       },
-      undoId ? 15000 : isError ? 9000 : 5000,
+      isError ? 9000 : 5000,
     );
   }
 
@@ -175,20 +162,7 @@
       replacePanel(data.month, data.panel_html);
       highlightDay(data.date);
     }
-    if (data.changes_html && changes) {
-      changes.innerHTML = data.changes_html;
-    }
-    showToast(data.message, data.undo_id, false);
-  }
-
-  function undoChange(changeId) {
-    request("umysly_admin_undo", { change_id: changeId }).then(function (json) {
-      if (json.success) {
-        applyResult(json.data);
-      } else {
-        showToast(json.data.message, 0, true);
-      }
-    });
+    showToast(data.message, false);
   }
 
   function buildRadioField(spec) {
@@ -478,7 +452,6 @@
         pattern: "([01]?[0-9]|2[0-3]):[0-5][0-9]",
         patternTitle: "Čas v 24-hodinovom formáte, napr. 17:30",
         normalize: normalizeTime,
-        hint: "24-hodinový formát.",
       },
       {
         name: "intention",
@@ -486,7 +459,6 @@
         type: "textarea",
         value: source.intention,
         maxLength: 500,
-        hint: "Môže ostať prázdny, kým úmysel nie je známy.",
       },
       {
         name: "donation",
@@ -622,7 +594,7 @@
 
     openDialog({
       title: "Naozaj odstrániť túto omšu?",
-      subtitle: "Odstránenie môžete hneď po ňom vrátiť späť.",
+      subtitle: "Odstránenie nemožno vrátiť späť.",
       body: details,
       submitLabel: "Odstrániť omšu",
       danger: true,
@@ -663,6 +635,279 @@
     });
   }
 
+  var MONTH_NAMES = [
+    "Január", "Február", "Marec", "Apríl", "Máj", "Jún",
+    "Júl", "August", "September", "Október", "November", "December",
+  ];
+  var DAY_MS = 86400000;
+
+  function parseDate(value) {
+    var part = value.split("-");
+    return new Date(Date.UTC(+part[0], +part[1] - 1, +part[2]));
+  }
+
+  function formatDate(date) {
+    return [
+      date.getUTCFullYear(),
+      String(date.getUTCMonth() + 1).padStart(2, "0"),
+      String(date.getUTCDate()).padStart(2, "0"),
+    ].join("-");
+  }
+
+  function shortDate(date) {
+    return date.getUTCDate() + "." + (date.getUTCMonth() + 1) + ".";
+  }
+
+  function weekLabel(monday) {
+    var sunday = new Date(monday.getTime() + 6 * DAY_MS);
+    return shortDate(monday) + " – " + shortDate(sunday) + sunday.getUTCFullYear();
+  }
+
+  function mondayOf(date) {
+    return new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * DAY_MS);
+  }
+
+  // Asks the server for the PDF of one week and saves it on the user's computer.
+  function downloadWeek(monday) {
+    var body = new FormData();
+    body.append("action", "umysly_admin_print");
+    body.append("nonce", root.getAttribute("data-nonce"));
+    body.append("page_id", root.getAttribute("data-page-id"));
+    body.append("week", monday);
+
+    return fetch(root.getAttribute("data-ajax-url"), {
+      method: "POST",
+      credentials: "same-origin",
+      body: body,
+    })
+      .then(function (response) {
+        var type = response.headers.get("Content-Type") || "";
+        if (response.ok && type.indexOf("application/pdf") === 0) {
+          return response.blob().then(function (blob) {
+            var link = el("a", {
+              href: URL.createObjectURL(blob),
+              download:
+                "umysly-" +
+                monday +
+                "-" +
+                formatDate(new Date(parseDate(monday).getTime() + 6 * DAY_MS)) +
+                ".pdf",
+            });
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.setTimeout(function () {
+              URL.revokeObjectURL(link.href);
+            }, 10000);
+            return { success: true };
+          });
+        }
+        return response.json().then(
+          function (json) {
+            return json && json.data && json.data.message
+              ? { success: false, message: json.data.message }
+              : { success: false, message: "PDF sa nepodarilo vytvoriť. Obnovte stránku." };
+          },
+          function () {
+            return { success: false, message: "PDF sa nepodarilo vytvoriť. Obnovte stránku." };
+          },
+        );
+      })
+      .catch(function () {
+        return {
+          success: false,
+          message: "Spojenie so serverom zlyhalo. Skontrolujte pripojenie a skúste to znova.",
+        };
+      });
+  }
+
+  // A month calendar where a click on any day selects its whole Monday-Sunday week.
+  function openPrintDialog() {
+    var first = parseDate(root.getAttribute("data-print-from"));
+    var last = parseDate(root.getAttribute("data-print-to"));
+    var selected = root.getAttribute("data-print-default");
+    var today = todayOnUserComputer();
+    var firstMonth = first.getUTCFullYear() * 12 + first.getUTCMonth();
+    var lastMonth = last.getUTCFullYear() * 12 + last.getUTCMonth();
+    var shown = parseDate(selected);
+    var month = shown.getUTCFullYear() * 12 + shown.getUTCMonth();
+
+    dialog.textContent = "";
+    var form = el("form", { className: "umysly-admin__form umysly-print" });
+    form.appendChild(
+      el("h3", {
+        id: "umysly-dialog-title",
+        className: "umysly-admin__dialog-title",
+        text: "Vytlačiť týždeň",
+      }),
+    );
+    form.appendChild(
+      el("p", {
+        className: "umysly-admin__dialog-subtitle",
+        text: "Kliknutím vyberte týždeň (pondelok – nedeľa). Stiahne sa PDF vo formáte A4.",
+      }),
+    );
+
+    var previous = el("button", {
+      type: "button",
+      className: "umysly-print__nav",
+      "aria-label": "Predchádzajúci mesiac",
+      text: "‹",
+    });
+    var next = el("button", {
+      type: "button",
+      className: "umysly-print__nav",
+      "aria-label": "Nasledujúci mesiac",
+      text: "›",
+    });
+    var title = el("strong", {
+      className: "umysly-print__month",
+      "aria-live": "polite",
+    });
+    form.appendChild(
+      el("div", { className: "umysly-print__head" }, [previous, title, next]),
+    );
+
+    var weekdays = el("div", {
+      className: "umysly-print__weekdays",
+      "aria-hidden": "true",
+    });
+    ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].forEach(function (name) {
+      weekdays.appendChild(el("span", { text: name }));
+    });
+    form.appendChild(weekdays);
+
+    var weeks = el("div", {
+      className: "umysly-print__weeks",
+      role: "group",
+      "aria-label": "Týždne mesiaca",
+    });
+    form.appendChild(weeks);
+
+    var summary = el("p", { className: "umysly-print__selected" });
+    form.appendChild(summary);
+    var general = el("p", {
+      className: "umysly-admin__form-error",
+      role: "alert",
+      hidden: true,
+    });
+    form.appendChild(general);
+
+    var cancel = el("button", {
+      type: "button",
+      className: "umysly-admin__button is-secondary",
+      text: "Zrušiť",
+    });
+    var submit = el("button", {
+      type: "submit",
+      className: "umysly-admin__button is-primary",
+      text: "Stiahnuť PDF",
+    });
+    form.appendChild(
+      el("div", { className: "umysly-admin__dialog-actions" }, [cancel, submit]),
+    );
+
+    function select(monday) {
+      selected = monday;
+      summary.textContent = "Vybraný týždeň: " + weekLabel(parseDate(monday));
+      Array.prototype.forEach.call(weeks.children, function (week) {
+        week.setAttribute(
+          "aria-pressed",
+          week.getAttribute("data-week") === monday ? "true" : "false",
+        );
+      });
+    }
+
+    function render() {
+      var year = Math.floor(month / 12);
+      var index = month % 12;
+      title.textContent = MONTH_NAMES[index] + " " + year;
+      previous.disabled = month <= firstMonth;
+      next.disabled = month >= lastMonth;
+      weeks.textContent = "";
+
+      var cursor = mondayOf(new Date(Date.UTC(year, index, 1)));
+      var monthEnd = new Date(Date.UTC(year, index + 1, 0));
+      while (cursor <= monthEnd) {
+        var monday = cursor;
+        var sunday = new Date(monday.getTime() + 6 * DAY_MS);
+        var week = el("button", {
+          type: "button",
+          className: "umysly-print__week",
+          "data-week": formatDate(monday),
+          "aria-label": weekLabel(monday),
+          "aria-pressed": formatDate(monday) === selected ? "true" : "false",
+        });
+        week.disabled = sunday < first || monday > last;
+
+        for (var i = 0; i < 7; i++) {
+          var day = new Date(monday.getTime() + i * DAY_MS);
+          var outside = day.getUTCMonth() !== index;
+          week.appendChild(
+            el("span", {
+              className:
+                "umysly-print__day" +
+                (outside ? " is-outside" : "") +
+                (formatDate(day) === today ? " is-today" : ""),
+              text: day.getUTCDate(),
+            }),
+          );
+        }
+        weeks.appendChild(week);
+        cursor = new Date(monday.getTime() + 7 * DAY_MS);
+      }
+    }
+
+    weeks.addEventListener("click", function (event) {
+      var week = event.target.closest("[data-week]");
+      if (week && !week.disabled) {
+        select(week.getAttribute("data-week"));
+      }
+    });
+    previous.addEventListener("click", function () {
+      month -= 1;
+      render();
+    });
+    next.addEventListener("click", function () {
+      month += 1;
+      render();
+    });
+    cancel.addEventListener("click", closeDialog);
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (busy) {
+        return;
+      }
+      busy = true;
+      submit.disabled = true;
+      submit.textContent = "Pripravujem…";
+      general.hidden = true;
+
+      downloadWeek(selected).then(function (result) {
+        busy = false;
+        submit.disabled = false;
+        submit.textContent = "Stiahnuť PDF";
+        if (result.success) {
+          closeDialog();
+          showToast("PDF týždňa " + weekLabel(parseDate(selected)) + " bolo stiahnuté.", false);
+        } else {
+          general.textContent = result.message;
+          general.hidden = false;
+        }
+      });
+    });
+
+    render();
+    select(selected);
+    dialog.appendChild(form);
+    if (typeof dialog.showModal === "function") {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+    submit.focus();
+  }
+
   root.addEventListener("click", function (event) {
     var button = event.target.closest("[data-umysly-action]");
     if (!button || !root.contains(button)) {
@@ -680,9 +925,8 @@
       openAddDialog();
     } else if (action === "edit-day" && day) {
       openDayDialog(day);
-    } else if (action === "undo") {
-      button.disabled = true;
-      undoChange(button.getAttribute("data-change-id"));
+    } else if (action === "print") {
+      openPrintDialog();
     }
   });
 })();

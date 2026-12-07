@@ -43,7 +43,9 @@ class Umysly_Renderer
         }
         $output .= self::search($picker_id);
         if ($admin) {
-            $output .= '<button type="button" class="umysly-admin__button is-primary umysly-admin__add" data-umysly-action="add-mass">+ Pridať omšu</button>';
+            $output .= '<button type="button" class="umysly-admin__button is-primary umysly-admin__add" data-umysly-action="add-mass">+ Pridať omšu</button>'
+                . '<button type="button" class="umysly-admin__button is-secondary umysly-admin__print" data-umysly-action="print">'
+                . self::print_icon() . '<span>Vytlačiť</span></button>';
         }
         $output .= '</div>';
 
@@ -167,6 +169,14 @@ class Umysly_Renderer
     private static function pencil_icon()
     {
         return '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 14.5V17h2.5L15 7.5 12.5 5 3 14.5zM16.7 5.8a.9.9 0 0 0 0-1.3l-1.2-1.2a.9.9 0 0 0-1.3 0l-1 1 2.5 2.5 1-1z" fill="currentColor"/></svg>';
+    }
+
+    /**
+     * @return string
+     */
+    private static function print_icon()
+    {
+        return '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6 2.5h8v3.5H6zM4.5 7h11A1.5 1.5 0 0 1 17 8.5V14h-3v-2.5H6V14H3V8.5A1.5 1.5 0 0 1 4.5 7zM6.5 13h7v4.5h-7z" fill="currentColor"/></svg>';
     }
 
     /**

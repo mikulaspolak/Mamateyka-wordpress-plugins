@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Úmysly svätých omší
  * Description: Úmysly svätých omší a liturgický kalendár farnosti uložené v databáze. Verejný výpis a heslom chránená správa cez shortcody.
- * Version:     1.3.0
+ * Version:     1.6.0
  * Requires at least: 5.9
  * Requires PHP: 8.0
  * Author:      Mikulas Polak
@@ -11,6 +11,9 @@
  * Text Domain: umysly-omsi
  *
  * Changelog:
+ *   1.6.0 - Release package generated.
+ *   1.5.0 - Release package generated.
+ *   1.4.0 - Release package generated.
  *   1.3.0 - Release package generated.
  *   1.2.0 - Release package generated.
  *   1.1.0 - Release package generated.
@@ -23,14 +26,14 @@ if (! defined('ABSPATH')) {
 
 define('UMYSLY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('UMYSLY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('UMYSLY_VERSION', '1.3.0');
-define('UMYSLY_DB_VERSION', '1.3.0');
+define('UMYSLY_VERSION', '1.6.0');
+define('UMYSLY_DB_VERSION', '1.6.0');
 define('UMYSLY_CRON_HOOK', 'umysly_daily_maintenance');
 
 foreach (
     array(
         'validator', 'schedule', 'csv', 'import', 'settings', 'db', 'snapshots',
-        'changelog', 'cache', 'renderer', 'public', 'admin-frontend',
+        'cache', 'renderer', 'public', 'pdf', 'print', 'admin-frontend',
     ) as $umysly_part
 ) {
     require_once UMYSLY_PLUGIN_DIR . 'includes/class-umysly-' . $umysly_part . '.php';
@@ -73,11 +76,10 @@ add_action('init', function () {
     }
 });
 
-// Nightly: back up when something changed, drop expired backups and history, refresh month-based page caches.
+// Nightly: back up when something changed, drop expired backups, refresh month-based page caches.
 add_action(UMYSLY_CRON_HOOK, function () {
     Umysly_Snapshots::create(Umysly_Snapshots::KIND_DAILY, 'Denná záloha', true);
     Umysly_Snapshots::prune();
-    Umysly_Changelog::prune();
     Umysly_Cache::purge();
 });
 
