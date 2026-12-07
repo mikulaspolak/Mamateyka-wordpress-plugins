@@ -109,11 +109,12 @@ class Umysly_Renderer
             $classes .= ' is-today';
         }
 
+        $type = (string) Umysly_Validator::normalize_type($day['type']);
+
         $attributes = ' data-date="' . esc_attr($date) . '"';
         if ($admin) {
             $attributes .= ' data-rev="' . (int) $day['rev'] . '"'
-                . ' data-day-name="' . esc_attr($day['day_name']) . '"'
-                . ' data-type="' . esc_attr($day['type']) . '"'
+                . ' data-type="' . esc_attr($type) . '"'
                 . ' data-celebration="' . esc_attr($day['name']) . '"'
                 . ' data-date-label="' . esc_attr(Umysly_Schedule::long_date($date)) . '"';
         }
@@ -130,12 +131,13 @@ class Umysly_Renderer
         }
         $output .= '</div>';
 
-        if ('' !== $day['type'] || '' !== $day['name']) {
+        // An ordinary day has no type to show.
+        if ('' !== $type || '' !== $day['name']) {
             $output .= '<span class="umysly-intentions__celebration">';
-            if ('' !== $day['type']) {
-                $output .= '<span class="umysly-intentions__celebration-type">' . esc_html($day['type']) . '</span>';
+            if ('' !== $type) {
+                $output .= '<span class="umysly-intentions__celebration-type">' . esc_html($type) . '</span>';
             }
-            if ('' !== $day['type'] && '' !== $day['name']) {
+            if ('' !== $type && '' !== $day['name']) {
                 $output .= '<span class="umysly-intentions__celebration-separator" aria-hidden="true"> · </span>';
             }
             if ('' !== $day['name']) {
@@ -191,15 +193,13 @@ class Umysly_Renderer
                 continue;
             }
 
-            $output .= '<li class="umysly-admin__mass' . ($empty ? ' is-missing' : '') . '"'
+            $output .= '<li class="umysly-admin__mass"'
                 . ' data-mass-id="' . (int) $mass['id'] . '" data-rev="' . (int) $mass['rev'] . '"'
                 . ' data-time="' . esc_attr($mass['time']) . '"'
                 . ' data-intention="' . esc_attr($mass['intention']) . '"'
                 . ' data-donation="' . esc_attr((string) $mass['donation']) . '">'
                 . '<time class="umysly-intentions__time" datetime="' . esc_attr($mass['time']) . '">' . $time . '</time>'
-                . ($empty
-                    ? '<span class="umysly-admin__missing">Chýba úmysel</span>'
-                    : '<span class="umysly-intentions__text">' . esc_html($mass['intention']) . '</span>')
+                . '<span class="umysly-intentions__text">' . esc_html($mass['intention']) . '</span>'
                 . '<span class="umysly-admin__donation">' . esc_html(Umysly_Schedule::format_donation($mass['donation'])) . '</span>'
                 . '<button type="button" class="umysly-admin__icon-button" data-umysly-action="edit-mass"'
                 . ' aria-label="' . esc_attr('Upraviť omšu o ' . $mass['time']) . '" title="Upraviť">'

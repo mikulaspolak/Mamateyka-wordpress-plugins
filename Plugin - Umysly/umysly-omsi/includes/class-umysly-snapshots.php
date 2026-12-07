@@ -173,7 +173,7 @@ class Umysly_Snapshots
             return new WP_Error('missing', 'Záloha sa nenašla alebo ju nemožno prečítať.');
         }
 
-        $parsed = Umysly_Csv::parse($csv, Umysly_Settings::types());
+        $parsed = Umysly_Csv::parse($csv, true);
         if ($parsed['error_count'] > 0 || empty($parsed['days'])) {
             return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej obsah je neplatný.');
         }

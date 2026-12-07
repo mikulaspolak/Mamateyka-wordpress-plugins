@@ -172,7 +172,6 @@ class Umysly_Changelog
                     $result = new WP_Error('changed', $moved);
                 } else {
                     $result = Umysly_DB::update_day($before['date'], array(
-                        'day_name' => $before['day_name'],
                         'type' => $before['type'],
                         'name' => $before['name'],
                     ), $current['rev']);

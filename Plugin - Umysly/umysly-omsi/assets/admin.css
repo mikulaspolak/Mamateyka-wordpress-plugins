@@ -151,17 +151,6 @@
   align-items: center;
 }
 
-.umysly-admin__mass.is-missing .umysly-intentions__time {
-  background: #ffe9c7;
-  color: #754000;
-}
-
-.umysly-admin__missing {
-  min-width: 0;
-  color: #9a5b00;
-  font-style: italic;
-}
-
 .umysly-admin__donation {
   color: #36576c;
   font-size: 0.92rem;
@@ -240,6 +229,51 @@
 .umysly-admin__field label {
   color: #36576c;
   font-weight: 600;
+}
+
+.umysly-admin__radios {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.umysly-admin__radios legend {
+  margin: 0 0 0.35rem;
+  padding: 0;
+  color: #36576c;
+  font-weight: 600;
+}
+
+.umysly-admin__radios .umysly-admin__radio {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid #d5e8f1;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: background-color 160ms ease;
+}
+
+.umysly-admin__radios .umysly-admin__radio + .umysly-admin__radio {
+  margin-top: 0.4rem;
+}
+
+.umysly-admin__radios .umysly-admin__radio:hover,
+.umysly-admin__radios .umysly-admin__radio:has(input:checked) {
+  background: #eaf3f7;
+}
+
+.umysly-admin__radios .umysly-admin__radio input {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  accent-color: #537891;
 }
 
 .umysly-admin__field input,

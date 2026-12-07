@@ -167,7 +167,8 @@ class Umysly_Admin_Pages
             . '(podľa dátumu a času), nič sa nemaže.</label></p>'
             . '<p class="description">Najprv sa zobrazí náhľad zmien; do databázy sa nič nezapíše, kým import nepotvrdíte. '
             . 'Pred zápisom sa automaticky vytvorí záloha. Formát: stĺpce <code>' . esc_html(implode(';', Umysly_Csv::HEADERS)) . '</code>, '
-            . 'jeden riadok = jedna omša (deň bez omše = riadok s prázdnym časom).</p>'
+            . 'jeden riadok = jedna omša (deň bez omše = riadok s prázdnym časom). '
+            . 'Typ slávenia môže byť slávnosť, sviatok, spomienka alebo prázdny (bežný deň); názov dňa sa nezadáva, vždy sa určí z dátumu.</p>'
             . '<p><button type="submit" class="button button-primary">Skontrolovať súbor</button></p></form>';
     }
 
@@ -342,11 +343,6 @@ class Umysly_Admin_Pages
         wp_nonce_field('umysly_settings_save');
         echo '<input type="hidden" name="action" value="umysly_settings_save"><table class="form-table" role="presentation"><tbody>';
 
-        echo '<tr><th scope="row"><label for="umysly-types">Typy slávenia</label></th><td>'
-            . '<textarea id="umysly-types" name="types" rows="6" class="large-text" style="max-width:24rem">'
-            . esc_textarea(implode("\n", (array) $settings['types'])) . '</textarea>'
-            . '<p class="description">Jeden typ na riadok. Ponúkajú sa pri úprave dňa; iný typ možno zadať aj ručne.</p></td></tr>';
-
         echo '<tr><th scope="row"><label for="umysly-retention">Uchovávať zálohy (dni)</label></th><td>'
             . '<input id="umysly-retention" name="retention_days" type="number" min="7" max="365" value="' . (int) $settings['retention_days'] . '">'
             . '<p class="description">Platí pre automatické zálohy a históriu zmien. Ručné zálohy ostávajú.</p></td></tr>';
@@ -381,7 +377,7 @@ class Umysly_Admin_Pages
         }
 
         $content = file_get_contents($file['tmp_name']);
-        $parsed = Umysly_Csv::parse(false === $content ? '' : $content, Umysly_Settings::types());
+        $parsed = Umysly_Csv::parse(false === $content ? '' : $content);
         $plan = $parsed['error_count'] > 0 ? array() : Umysly_Import::plan($parsed['days'], Umysly_DB::get_days(), $mode);
 
         $token = wp_generate_password(20, false, false);

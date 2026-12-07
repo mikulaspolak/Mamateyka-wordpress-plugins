@@ -2,8 +2,8 @@
 
 /**
  * Plugin Name: Farské oznamy
- * Description: Automatically fetches parish announcements and Mass intentions from Google Docs.
- * Version:     1.147.0
+ * Description: Automatically fetches parish announcements from Google Docs.
+ * Version:     1.148.0
  * Requires at least: 5.9
  * Requires PHP: 7.0
  * Author:      Mikulas Polak
@@ -11,6 +11,7 @@
  * Text Domain: oznamy-gdocs
  *
  * Changelog:
+ *   1.148.0 - Release package generated.
  *   1.147.0 - Release package generated.
  *   1.146.0 - Release package generated.
  *   1.145.0 - PDF gallery items look like normal images; multi-page PDFs get an "Otvoriť celé PDF" button in the lightbox instead of a text link under the image; page counting also reads compressed PDF object streams; gallery caches are rebuilt on upgrade.
@@ -168,8 +169,8 @@ if (! defined('ABSPATH')) {
 
 define('OZNAMY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('OZNAMY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('OZNAMY_VERSION', '1.147.0');
-define('OZNAMY_DB_VERSION', '1.147.0');
+define('OZNAMY_VERSION', '1.148.0');
+define('OZNAMY_DB_VERSION', '1.148.0');
 define('OZNAMY_OPTION_KEY', 'oznamy_settings');
 define('OZNAMY_CACHE_KEY_PREFIX', 'oznamy_cache_');
 define('OZNAMY_HISTORY_KEY', 'oznamy_sync_history');
@@ -268,6 +269,11 @@ function oznamy_run_upgrade($installed_version)
         oznamy_purge_text_content_cache();
     }
 
+    if (version_compare((string) $installed_version, '1.148.0', '<')) {
+        // Mass intentions moved to the standalone "Úmysly svätých omší" plugin.
+        oznamy_remove_mass_intentions_data();
+    }
+
     update_option('oznamy_db_version', OZNAMY_DB_VERSION, false);
 
     if ($purge_shortcode_pages_cache && class_exists('Oznamy_Shortcode')) {
@@ -281,7 +287,7 @@ function oznamy_run_upgrade($installed_version)
 
 /**
  * Drop cached announcement text (transients and stale fallbacks) so it is rebuilt in the current format.
- * Image galleries and Mass intentions keep their own caches.
+ * Image galleries keep their own caches.
  */
 function oznamy_purge_text_content_cache()
 {
@@ -291,12 +297,10 @@ function oznamy_purge_text_content_cache()
         $wpdb->prepare(
             "SELECT option_name FROM {$wpdb->options}
              WHERE (option_name LIKE %s OR option_name LIKE %s)
-               AND option_name NOT LIKE %s
                AND option_name NOT LIKE %s",
             $wpdb->esc_like('_transient_oznamy_cache_') . '%',
             $wpdb->esc_like('oznamy_stale_') . '%',
-            '%images%',
-            '%intentions%'
+            '%images%'
         )
     );
 
@@ -309,11 +313,39 @@ function oznamy_purge_text_content_cache()
     }
 }
 
+/**
+ * Remove cached Mass intentions and their load-health entry left behind by the retired
+ * [umysly-svatych-omsi] shortcode. Announcement caches are not touched.
+ */
+function oznamy_remove_mass_intentions_data()
+{
+    global $wpdb;
+
+    $names = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT option_name FROM {$wpdb->options}
+             WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+            $wpdb->esc_like('_transient_oznamy_cache_intentions_') . '%',
+            $wpdb->esc_like('_transient_timeout_oznamy_cache_intentions_') . '%',
+            $wpdb->esc_like('oznamy_stale_intentions_') . '%'
+        )
+    );
+
+    foreach ((array) $names as $name) {
+        delete_option($name);
+    }
+
+    $issues = get_option('oznamy_load_issues', array());
+    if (is_array($issues) && isset($issues['intentions'])) {
+        unset($issues['intentions']);
+        update_option('oznamy_load_issues', $issues, false);
+    }
+}
+
 require_once OZNAMY_PLUGIN_DIR . 'includes/class-gdrive-client.php';
 require_once OZNAMY_PLUGIN_DIR . 'includes/class-gdocs-fetcher.php';
 require_once OZNAMY_PLUGIN_DIR . 'includes/class-gdocs-renderer.php';
 require_once OZNAMY_PLUGIN_DIR . 'includes/class-load-health.php';
-require_once OZNAMY_PLUGIN_DIR . 'includes/class-mass-intentions.php';
 require_once OZNAMY_PLUGIN_DIR . 'includes/class-shortcode.php';
 
 add_action('oznamy_sunday_release_cache_purge', array('Oznamy_Shortcode', 'purge_shortcode_pages_cache'));
@@ -340,7 +372,6 @@ add_shortcode('farske_oznamy_buduce', array('Oznamy_Shortcode', 'render_future_m
 add_shortcode('farske_oznamy_buduce_obrazky', array('Oznamy_Shortcode', 'render_future_images'));
 add_shortcode('farske_oznamy_admin', array('Oznamy_Shortcode', 'render_publication_admin'));
 add_shortcode('nacitat-farske-oznamy', array('Oznamy_Shortcode', 'render_refresh_button'));
-add_shortcode('umysly-svatych-omsi', array('Oznamy_Mass_Intentions', 'render_shortcode'));
 add_action('rest_api_init', array('Oznamy_Shortcode', 'register_embed_route'));
 add_action('wp_ajax_oznamy_frontend_refresh', array('Oznamy_Shortcode', 'handle_ajax_refresh'));
 add_action('wp_ajax_nopriv_oznamy_frontend_refresh', array('Oznamy_Shortcode', 'handle_ajax_refresh'));

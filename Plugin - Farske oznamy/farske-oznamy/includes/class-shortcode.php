@@ -2711,7 +2711,6 @@ class Oznamy_Shortcode
                     'future_doc'    => ! empty($sync['future_doc']),
                     'latest_images' => ! empty($sync['latest_images']),
                     'future_images' => ! empty($sync['future_images']),
-                    'mass_intentions' => ! empty($sync['mass_intentions']),
                 ),
                 'cache_cleared_pages' => $sync['supercache_pages'] ?? array(),
             )
@@ -2734,8 +2733,6 @@ class Oznamy_Shortcode
             'future_doc'    => false,
             'latest_images' => false,
             'future_images' => false,
-            'mass_intentions' => false,
-            'mass_intentions_error' => '',
             'doc_name'      => '',
         );
 
@@ -2828,14 +2825,6 @@ class Oznamy_Shortcode
             $result['future_images'] = true;
         }
 
-        $intentions = Oznamy_Mass_Intentions::get_schedule(true);
-        if (is_wp_error($intentions)) {
-            $result['mass_intentions_error'] = $intentions->get_error_message();
-            error_log('[Oznamy] Mass intentions refresh failed: ' . $intentions->get_error_message());
-        } else {
-            $result['mass_intentions'] = true;
-        }
-
         $supercache = self::clear_wp_super_cache_for_shortcode_pages();
         $result['supercache_cleared'] = $supercache['cleared'];
         $result['supercache_pages']   = $supercache['pages'];
@@ -2867,11 +2856,10 @@ class Oznamy_Shortcode
         global $wpdb;
         $ids = $wpdb->get_col(
             $wpdb->prepare(
-                "SELECT ID FROM {$wpdb->posts} WHERE post_status = %s AND (post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s)",
+                "SELECT ID FROM {$wpdb->posts} WHERE post_status = %s AND (post_content LIKE %s OR post_content LIKE %s)",
                 'publish',
                 '%[farske_oznamy%',
-                '%[nacitat-farske-oznamy%',
-                '%[umysly-svatych-omsi%'
+                '%[nacitat-farske-oznamy%'
             )
         );
 

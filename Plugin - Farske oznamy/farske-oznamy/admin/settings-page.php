@@ -94,8 +94,7 @@ function oznamy_handle_refresh()
         $has_content = ! empty($sync['latest_doc'])
             || ! empty($sync['future_doc'])
             || ! empty($sync['latest_images'])
-            || ! empty($sync['future_images'])
-            || ! empty($sync['mass_intentions']);
+            || ! empty($sync['future_images']);
 
         $result = $has_content ? 'refreshed' : 'refreshed_empty';
     }
@@ -106,7 +105,6 @@ function oznamy_handle_refresh()
                 'page'          => 'oznamy-gdocs',
                 'msg'           => $result,
                 'doc'           => rawurlencode($doc_name),
-                'intentions'    => ! empty($sync['mass_intentions']) ? 'ok' : 'error',
                 'cleared'       => absint($sync['supercache_cleared'] ?? 0),
                 'cleared_pages' => rawurlencode($cleared_pages),
             ),
@@ -147,7 +145,6 @@ function oznamy_handle_test_connection()
                 'https://www.googleapis.com/auth/drive.readonly',
                 'https://www.googleapis.com/auth/documents.readonly',
             );
-            $diagnostic['mass_intentions'] = Oznamy_Mass_Intentions::inspect_document($client, $folder_id);
 
             if (isset($folder_meta['error'])) {
                 $debug_errors[] = 'Folder metadata check failed: ' . $folder_meta['error'];
@@ -250,13 +247,6 @@ function oznamy_handle_test_connection()
                     'enabled' => null,
                     'status'  => 'unknown',
                     'message' => 'Docs API nebol otestovaný – nebolo čo testovať.',
-                );
-            }
-            if ('found' === ($diagnostic['mass_intentions']['status'] ?? '')) {
-                $diagnostic['api_status']['docs'] = array(
-                    'enabled' => true,
-                    'status'  => 'enabled',
-                    'message' => 'Docs API request for the Mass intentions document succeeded.',
                 );
             }
 
@@ -670,46 +660,6 @@ function oznamy_settings_page()
                     </div>
                 <?php endif; ?>
 
-                <?php if (! empty($diagnostic['mass_intentions'])) : ?>
-                    <?php $intentions_diagnostic = $diagnostic['mass_intentions']; ?>
-                    <div style="background:#fff; border:1px solid #e0e0e0; border-radius:4px; padding:12px; margin-bottom:16px;">
-                        <strong><?php esc_html_e('Dokument úmyslov svätých omší:', 'oznamy-gdocs'); ?></strong>
-                        <?php if ('found' === ($intentions_diagnostic['status'] ?? '')) : ?>
-                            <?php $intentions_schedule = $intentions_diagnostic['schedule']; ?>
-                            <span style="color:green;font-weight:bold;">&#10003; <?php esc_html_e('Nájdený a čitateľný', 'oznamy-gdocs'); ?></span>
-                            <p style="margin:8px 0 0;">
-                                <?php esc_html_e('Google Docs ID:', 'oznamy-gdocs'); ?>
-                                <code><?php echo esc_html($intentions_diagnostic['doc_id']); ?></code>
-                                &nbsp;|&nbsp;
-                                <?php
-                                printf(
-                                    /* translators: %1$d: počet dátumov, %2$d: počet úmyslov */
-                                    esc_html__('%1$d dátumov, %2$d úmyslov', 'oznamy-gdocs'),
-                                    count($intentions_schedule['days']),
-                                    absint($intentions_schedule['intention_count'])
-                                );
-                                ?>
-                            </p>
-                            <?php if (! empty($intentions_schedule['warnings'])) : ?>
-                                <p style="margin:8px 0 0;color:#8a3c00;">
-                                    <?php
-                                    printf(
-                                        /* translators: %d: počet riadkov s upozorneniami */
-                                        esc_html__('Upozornenia pri parsovaní: %d.', 'oznamy-gdocs'),
-                                        count($intentions_schedule['warnings'])
-                                    );
-                                    ?>
-                                    <?php echo esc_html(implode(' ', array_slice($intentions_schedule['warnings'], 0, 5))); ?>
-                                </p>
-                            <?php endif; ?>
-                        <?php else : ?>
-                            <p style="margin:8px 0 0;<?php echo 'missing' === ($intentions_diagnostic['status'] ?? '') ? 'color:#8a3c00;' : 'color:#c00;'; ?>">
-                                <?php echo esc_html($intentions_diagnostic['error'] ?? __('Stav dokumentu sa nepodarilo overiť.', 'oznamy-gdocs')); ?>
-                            </p>
-                        <?php endif; ?>
-                    </div>
-                <?php endif; ?>
-
                 <?php if (! empty($diagnostic['folder_tree'])) : ?>
                     <?php oznamy_render_folder_tree($diagnostic['folder_tree']); ?>
                 <?php endif; ?>
@@ -776,16 +726,10 @@ function oznamy_settings_page()
                         <?php endif; ?>
                     </p>
                 <?php endif; ?>
-                <?php if ('ok' === sanitize_key($_GET['intentions'] ?? '')) : ?>
-                    <p><?php esc_html_e('Úmysly svätých omší boli tiež načítané a uložené do medzipamäte.', 'oznamy-gdocs'); ?></p>
-                <?php else : ?>
-                    <p class="notice notice-warning inline"><?php esc_html_e('Úmysly svätých omší sa nepodarilo obnoviť. Stav dokumentu skontrolujte cez „Otestovať pripojenie“.', 'oznamy-gdocs'); ?></p>
-                <?php endif; ?>
             </div>
         <?php elseif ('refreshed_empty' === $msg) : ?>
             <div class="notice notice-warning is-dismissible">
                 <p><?php esc_html_e('Obnova prebehla, ale na Google Drive sa nenašiel žiadny publikovateľný obsah. Staré dáta boli odstránené z cache.', 'oznamy-gdocs'); ?></p>
-                <p><?php esc_html_e('Úmysly svätých omší sa nepodarilo obnoviť. Stav dokumentu skontrolujte cez „Otestovať pripojenie“.', 'oznamy-gdocs'); ?></p>
             </div>
         <?php elseif ('refresh_error' === $msg) : ?>
             <div class="notice notice-error is-dismissible">
@@ -986,10 +930,6 @@ function oznamy_settings_page()
                 <tr>
                     <td><code>[farske_oznamy_buduce_obrazky]</code></td>
                     <td><?php esc_html_e('Náhľad galérie obrázkov z najbližšieho budúceho podpriečinka s odpočtom do zverejnenia (bez parametrov).', 'oznamy-gdocs'); ?></td>
-                </tr>
-                <tr>
-                    <td><code>[umysly-svatych-omsi]</code></td>
-                    <td><?php esc_html_e('Zobrazí úmysly svätých omší z Google Docs „Úmysly svätých omší“ v koreňovom priečinku; umožňuje vybrať mesiac (bez parametrov).', 'oznamy-gdocs'); ?></td>
                 </tr>
                 <tr>
                     <td><code>[farske_oznamy_admin]</code></td>

@@ -33,7 +33,6 @@ class Oznamy_Load_Health
             'future_announcements' => __('Budúce farské oznamy', 'oznamy-gdocs'),
             'archive_index' => __('Archív oznamov', 'oznamy-gdocs'),
             'archive_announcements' => __('Oznamy v archíve', 'oznamy-gdocs'),
-            'intentions' => __('Úmysly svätých omší', 'oznamy-gdocs'),
             'images' => __('Obrázky pri aktuálnych oznamoch', 'oznamy-gdocs'),
             'future_images' => __('Obrázky pri budúcich oznamoch', 'oznamy-gdocs'),
             'archive_images' => __('Obrázky v archíve', 'oznamy-gdocs'),

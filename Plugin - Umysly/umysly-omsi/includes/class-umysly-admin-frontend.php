@@ -60,12 +60,10 @@ class Umysly_Admin_Frontend
             return self::notice('Databáza je zatiaľ prázdna. Importujte súbor CSV v administrácii WordPressu (Úmysly omší → Import / Export).');
         }
 
-        $types = Umysly_Settings::types();
         $output = '<div class="umysly-admin" data-umysly-admin'
             . ' data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"'
             . ' data-nonce="' . esc_attr(wp_create_nonce(self::nonce_action($page_id))) . '"'
-            . ' data-page-id="' . (int) $page_id . '"'
-            . ' data-types="' . esc_attr(wp_json_encode($types)) . '">'
+            . ' data-page-id="' . (int) $page_id . '">'
             . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today))
             . '<details class="umysly-admin__changes" data-umysly-changes>'
             . self::changes_html()
@@ -318,7 +316,6 @@ class Umysly_Admin_Frontend
         }
 
         $validated = Umysly_Validator::validate_day(array(
-            'day_name' => self::post('day_name'),
             'type' => self::post('type'),
             'name' => self::post('name'),
         ));

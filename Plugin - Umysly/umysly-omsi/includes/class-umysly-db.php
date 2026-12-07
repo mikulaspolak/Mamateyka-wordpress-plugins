@@ -60,7 +60,6 @@ class Umysly_DB
 
         dbDelta("CREATE TABLE {$days} (
   day_date date NOT NULL,
-  day_name varchar(80) NOT NULL DEFAULT '',
   celebration_type varchar(40) NOT NULL DEFAULT '',
   celebration_name varchar(190) NOT NULL DEFAULT '',
   rev int(10) unsigned NOT NULL DEFAULT 1,
@@ -107,6 +106,38 @@ class Umysly_DB
   PRIMARY KEY  (id),
   KEY created_at (created_at)
 ) {$charset};");
+
+        self::migrate_days_table();
+    }
+
+    /**
+     * Bring data of earlier versions in line with the current rules. Safe to run repeatedly.
+     *
+     * @return void
+     */
+    private static function migrate_days_table()
+    {
+        global $wpdb;
+
+        $days = self::days_table();
+        $suppress = $wpdb->suppress_errors(true);
+
+        // The weekday is always computed from the date, so a stored day name is dropped.
+        $column = $wpdb->get_results("SHOW COLUMNS FROM {$days} LIKE 'day_name'");
+        if (! empty($column)) {
+            $wpdb->query("ALTER TABLE {$days} DROP COLUMN day_name");
+        }
+
+        // Celebration types are fixed; anything else (earlier "vlastné slávenie") becomes an ordinary day.
+        $placeholders = implode(', ', array_fill(0, count(Umysly_Validator::TYPES), '%s'));
+        $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$days} SET celebration_type = '' WHERE celebration_type <> '' AND celebration_type NOT IN ({$placeholders})",
+                Umysly_Validator::TYPES
+            )
+        );
+
+        $wpdb->suppress_errors($suppress);
     }
 
     /**
@@ -178,7 +209,7 @@ class Umysly_DB
         }
 
         $day_rows = $wpdb->get_results(
-            "SELECT day_date, day_name, celebration_type, celebration_name, rev FROM {$days_table}{$where_days} ORDER BY day_date",
+            "SELECT day_date, celebration_type, celebration_name, rev FROM {$days_table}{$where_days} ORDER BY day_date",
             ARRAY_A
         );
         $mass_rows = $wpdb->get_results(
@@ -197,7 +228,6 @@ class Umysly_DB
                 // A Mass without a day row must never silently disappear from exports.
                 $days[$date] = self::map_day(array(
                     'day_date' => $date,
-                    'day_name' => '',
                     'celebration_type' => '',
                     'celebration_name' => '',
                     'rev' => 0,
@@ -370,7 +400,7 @@ class Umysly_DB
 
     /**
      * @param string $date
-     * @param array{day_name:string,type:string,name:string} $values
+     * @param array{type:string,name:string} $values
      * @param int|null $expected_rev
      * @return array|WP_Error The updated day.
      */
@@ -389,14 +419,13 @@ class Umysly_DB
         $updated = $wpdb->update(
             self::days_table(),
             array(
-                'day_name' => $values['day_name'],
                 'celebration_type' => $values['type'],
                 'celebration_name' => $values['name'],
                 'rev' => (int) $current['rev'] + 1,
                 'updated_at' => self::now(),
             ),
             array('day_date' => $date, 'rev' => (int) $current['rev']),
-            array('%s', '%s', '%s', '%d', '%s'),
+            array('%s', '%s', '%d', '%s'),
             array('%s', '%d')
         );
         if (! $updated) {
@@ -444,14 +473,13 @@ class Umysly_DB
                 $ok = false !== $wpdb->update(
                     $days_table,
                     array(
-                        'day_name' => $day['day_name'],
                         'celebration_type' => $day['type'],
                         'celebration_name' => $day['name'],
                         'rev' => (int) $existing_rev + 1,
                         'updated_at' => $now,
                     ),
                     array('day_date' => $date),
-                    array('%s', '%s', '%s', '%d', '%s'),
+                    array('%s', '%s', '%d', '%s'),
                     array('%s')
                 );
             } else {
@@ -459,13 +487,12 @@ class Umysly_DB
                     $days_table,
                     array(
                         'day_date' => $date,
-                        'day_name' => $day['day_name'],
                         'celebration_type' => $day['type'],
                         'celebration_name' => $day['name'],
                         'rev' => 1,
                         'updated_at' => $now,
                     ),
-                    array('%s', '%s', '%s', '%s', '%d', '%s')
+                    array('%s', '%s', '%s', '%d', '%s')
                 );
             }
             if (! $ok) {
@@ -521,7 +548,6 @@ class Umysly_DB
     {
         return array(
             'date' => $row['day_date'],
-            'day_name' => (string) $row['day_name'],
             'type' => (string) $row['celebration_type'],
             'name' => (string) $row['celebration_name'],
             'rev' => (int) $row['rev'],

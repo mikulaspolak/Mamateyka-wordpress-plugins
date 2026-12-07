@@ -5,7 +5,7 @@
  *
  * A day has the shape:
  *   array(
- *     'date' => 'YYYY-MM-DD', 'day_name' => string, 'type' => string, 'name' => string,
+ *     'date' => 'YYYY-MM-DD', 'type' => string, 'name' => string,
  *     'masses' => array(array('time' => 'HH:MM', 'intention' => string, 'donation' => ?string, 'priest' => string), ...),
  *   )
  * Database rows additionally carry 'rev' and mass 'id'.
@@ -172,15 +172,13 @@ class Umysly_Schedule
     }
 
     /**
-     * Day name shown to people; falls back to the real weekday.
+     * Name of the weekday, always taken from the calendar.
      *
      * @param array $day
      * @return string
      */
     public static function day_label(array $day)
     {
-        $name = isset($day['day_name']) ? trim((string) $day['day_name']) : '';
-
-        return '' !== $name ? $name : Umysly_Validator::weekday_name($day['date']);
+        return Umysly_Validator::weekday_name($day['date']);
     }
 }

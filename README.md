@@ -5,7 +5,7 @@ for the Mamateyka website.
 
 ## Projects
 
-- **Farske oznamy** — parish announcements and Mass-intention displays.
+- **Farske oznamy** — parish announcements and image galleries from Google Drive.
 - **Umysly omsi** — standalone, database based Mass intentions and parish
   liturgical calendar (no Google Drive): public list `[umysly-svatych-omsi-nove]`,
   password protected editing `[umysly-svatych-omsi-admin]`, CSV import / export

@@ -129,7 +129,6 @@ class Umysly_Import
     public static function day_attributes(array $day)
     {
         return array(
-            'day_name' => (string) ($day['day_name'] ?? ''),
             'type' => (string) ($day['type'] ?? ''),
             'name' => (string) ($day['name'] ?? ''),
         );

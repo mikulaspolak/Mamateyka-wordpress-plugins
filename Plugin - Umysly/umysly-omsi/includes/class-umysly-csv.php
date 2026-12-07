@@ -17,10 +17,15 @@ if (class_exists('Umysly_Csv')) {
 
 class Umysly_Csv
 {
-    const HEADERS = array('datum', 'nazov_dna', 'typ_slavenia', 'nazov_slavenia', 'cas', 'umysel', 'milodar', 'knaz');
+    const HEADERS = array('datum', 'typ_slavenia', 'nazov_slavenia', 'cas', 'umysel', 'milodar', 'knaz');
     const REQUIRED = array('datum', 'cas', 'umysel');
+    // Columns of earlier exports; they are read and ignored (the day name is computed from the date).
+    const LEGACY_COLUMNS = array('nazov_dna');
     const MAX_ROWS = 20000;
     const MAX_ISSUES = 100;
+
+    // Indexes of text columns that need the spreadsheet formula guard: type, name, intention, priest.
+    const TEXT_COLUMNS = array(1, 2, 4, 6);
 
     /**
      * @param array<string, array> $days Days keyed by date (see Umysly_Schedule).
@@ -34,14 +39,13 @@ class Umysly_Csv
         foreach ($days as $date => $day) {
             $base = array(
                 $date,
-                (string) ($day['day_name'] ?? ''),
                 (string) ($day['type'] ?? ''),
                 (string) ($day['name'] ?? ''),
             );
             $masses = isset($day['masses']) ? array_values($day['masses']) : array();
 
             if (empty($masses)) {
-                $output .= self::line(array_merge($base, array('', '', '', '')), array(1, 2, 3, 5, 7));
+                $output .= self::line(array_merge($base, array('', '', '', '')), self::TEXT_COLUMNS);
                 continue;
             }
 
@@ -56,7 +60,7 @@ class Umysly_Csv
                         $donation,
                         (string) ($mass['priest'] ?? ''),
                     )),
-                    array(1, 2, 3, 5, 7)
+                    self::TEXT_COLUMNS
                 );
             }
         }
@@ -66,9 +70,10 @@ class Umysly_Csv
 
     /**
      * @param string $content Raw uploaded file.
+     * @param bool $lenient_types Turn types that are not allowed into an ordinary day (with a warning) instead of failing; used for old backups.
      * @return array{days:array<string,array>,errors:array<int,array{row:int,message:string}>,warnings:array<int,string>,rows:int,delimiter:string,error_count:int,encoding_note:string}
      */
-    public static function parse($content, array $known_types = array())
+    public static function parse($content, $lenient_types = false)
     {
         $result = array(
             'days' => array(),
@@ -105,10 +110,6 @@ class Umysly_Csv
 
         $columns = null;
         $record = 0;
-        $folded_types = array();
-        foreach ($known_types as $type) {
-            $folded_types[Umysly_Validator::fold($type)] = true;
-        }
         $unknown_types = array();
         $sources = array();
 
@@ -141,7 +142,7 @@ class Umysly_Csv
             }
 
             $result['rows']++;
-            self::process_row($row, $record, $folded_types, $unknown_types, $sources, $result);
+            self::process_row($row, $record, $lenient_types, $unknown_types, $sources, $result);
         }
         fclose($handle);
 
@@ -166,7 +167,7 @@ class Umysly_Csv
     /**
      * @param array<string, string> $row
      */
-    private static function process_row(array $row, $record, array $folded_types, array &$unknown_types, array &$sources, array &$result)
+    private static function process_row(array $row, $record, $lenient_types, array &$unknown_types, array &$sources, array &$result)
     {
         $date = Umysly_Validator::normalize_date(self::unprotect($row['datum'] ?? ''));
         if (null === $date) {
@@ -174,20 +175,29 @@ class Umysly_Csv
             return;
         }
 
-        $attributes = array(
-            'day_name' => array(Umysly_Validator::MAX_DAY_NAME, 'Názov dňa', $row['nazov_dna'] ?? ''),
-            'type' => array(Umysly_Validator::MAX_TYPE, 'Typ slávenia', $row['typ_slavenia'] ?? ''),
-            'name' => array(Umysly_Validator::MAX_CELEBRATION, 'Názov slávenia', $row['nazov_slavenia'] ?? ''),
-        );
-
-        $clean = array();
         $valid = true;
-        foreach ($attributes as $key => $spec) {
-            $clean[$key] = Umysly_Validator::clean_text(self::unprotect($spec[2]));
-            if (Umysly_Validator::length($clean[$key]) > $spec[0]) {
-                self::fail($result, $record, sprintf('%s môže mať najviac %d znakov.', $spec[1], $spec[0]));
+        $clean = array();
+
+        $type_raw = Umysly_Validator::clean_text(self::unprotect($row['typ_slavenia'] ?? ''));
+        $type = Umysly_Validator::normalize_type($type_raw);
+        if (null === $type) {
+            if ($lenient_types) {
+                if (! isset($unknown_types[$type_raw])) {
+                    $unknown_types[$type_raw] = true;
+                    self::warn($result, sprintf('Typ slávenia „%s“ už nie je povolený, použil sa bežný deň (riadok %d).', $type_raw, $record));
+                }
+                $type = '';
+            } else {
+                self::fail($result, $record, sprintf('Neplatný typ slávenia „%s“. Povolené sú: slávnosť, sviatok, spomienka, bežný deň (alebo prázdne).', self::excerpt($type_raw)));
                 $valid = false;
             }
+        }
+        $clean['type'] = (string) $type;
+
+        $clean['name'] = Umysly_Validator::clean_text(self::unprotect($row['nazov_slavenia'] ?? ''));
+        if (Umysly_Validator::length($clean['name']) > Umysly_Validator::MAX_CELEBRATION) {
+            self::fail($result, $record, sprintf('Názov slávenia môže mať najviac %d znakov.', Umysly_Validator::MAX_CELEBRATION));
+            $valid = false;
         }
 
         $time_raw = trim($row['cas'] ?? '');
@@ -217,7 +227,7 @@ class Umysly_Csv
         }
 
         if (! isset($result['days'][$date])) {
-            $result['days'][$date] = array('date' => $date, 'day_name' => '', 'type' => '', 'name' => '', 'masses' => array());
+            $result['days'][$date] = array('date' => $date, 'type' => '', 'name' => '', 'masses' => array());
             $sources[$date] = array();
         }
 
@@ -245,11 +255,6 @@ class Umysly_Csv
             }
         }
 
-        if ('' !== $clean['type'] && ! isset($folded_types[Umysly_Validator::fold($clean['type'])]) && ! isset($unknown_types[$clean['type']])) {
-            $unknown_types[$clean['type']] = true;
-            self::warn($result, sprintf('Typ slávenia „%s“ nie je v zozname typov (riadok %d); bude sa ukladať tak, ako je.', $clean['type'], $record));
-        }
-
         if (null !== $mass) {
             $time = $mass['time'];
             if (isset($result['days'][$date]['masses'][$time])) {
@@ -258,20 +263,6 @@ class Umysly_Csv
             }
             $mass['row'] = $record;
             $result['days'][$date]['masses'][$time] = $mass;
-        }
-
-        if (! isset($sources[$date]['weekday_checked'])) {
-            $sources[$date]['weekday_checked'] = true;
-            $day_name = $result['days'][$date]['day_name'];
-            if ('' !== $day_name && ! Umysly_Validator::weekday_matches($day_name, $date)) {
-                self::warn($result, sprintf(
-                    'Riadok %d: %s je %s, ale názov dňa je „%s“.',
-                    $record,
-                    Umysly_Schedule::long_date($date),
-                    Umysly_Validator::weekday_name($date),
-                    $day_name
-                ));
-            }
         }
     }
 
@@ -289,7 +280,9 @@ class Umysly_Csv
                 continue;
             }
             if (! in_array($name, self::HEADERS, true)) {
-                self::warn($result, sprintf('Neznámy stĺpec „%s“ sa preskočil.', self::excerpt((string) $cell)));
+                if (! in_array($name, self::LEGACY_COLUMNS, true)) {
+                    self::warn($result, sprintf('Neznámy stĺpec „%s“ sa preskočil.', self::excerpt((string) $cell)));
+                }
                 continue;
             }
             if (isset($seen[$name])) {

@@ -22,7 +22,6 @@ class Umysly_Settings
     public static function defaults()
     {
         return array(
-            'types' => array('slávnosť', 'sviatok', 'spomienka', 'vlastné slávenie'),
             'retention_days' => 30,
         );
     }
@@ -35,16 +34,6 @@ class Umysly_Settings
         $stored = get_option(self::OPTION, array());
 
         return array_merge(self::defaults(), is_array($stored) ? $stored : array());
-    }
-
-    /**
-     * @return string[]
-     */
-    public static function types()
-    {
-        $types = self::get()['types'];
-
-        return is_array($types) ? array_values($types) : array();
     }
 
     /**
@@ -61,18 +50,7 @@ class Umysly_Settings
      */
     public static function update(array $input)
     {
-        $types = array();
-        $lines = preg_split('/\R/u', (string) ($input['types'] ?? ''));
-        foreach (is_array($lines) ? $lines : array() as $line) {
-            $type = Umysly_Validator::clean_text($line);
-            if ('' === $type || Umysly_Validator::length($type) > Umysly_Validator::MAX_TYPE) {
-                continue;
-            }
-            $types[Umysly_Validator::fold($type)] = $type;
-        }
-
         $settings = array(
-            'types' => array_slice(array_values($types), 0, 20),
             'retention_days' => max(7, min(365, (int) ($input['retention_days'] ?? 30))),
         );
 

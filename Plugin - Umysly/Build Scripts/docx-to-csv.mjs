@@ -17,7 +17,7 @@ if (!inputPath) {
 
 const MONTHS = ["január", "február", "marec", "apríl", "máj", "jún", "júl", "august", "september", "október", "november", "december"];
 const WEEKDAYS = ["nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota"]; // Date#getUTCDay() order
-const HEADER = ["datum", "nazov_dna", "typ_slavenia", "nazov_slavenia", "cas", "umysel", "milodar", "knaz"];
+const HEADER = ["datum", "typ_slavenia", "nazov_slavenia", "cas", "umysel", "milodar", "knaz"];
 
 // Typos found in the document; every correction is listed in the report.
 const TEXT_FIXES = new Map([["Michala. Máriu", "Michala, Máriu"]]);
@@ -203,10 +203,10 @@ function line(values, guardedIndexes) {
   return values.map((value, index) => field(value, guardedIndexes.includes(index))).join(";") + "\r\n";
 }
 
-const guarded = [1, 2, 3, 5, 7];
+const guarded = [1, 2, 4, 6];
 let csv = "\uFEFF" + line(HEADER, []);
 for (const day of [...days.values()].sort((a, b) => a.date.localeCompare(b.date))) {
-  const base = [day.date, day.dayName, "", day.name];
+  const base = [day.date, "", day.name];
   if (day.masses.length === 0) {
     csv += line([...base, "", "", "", ""], guarded);
     continue;

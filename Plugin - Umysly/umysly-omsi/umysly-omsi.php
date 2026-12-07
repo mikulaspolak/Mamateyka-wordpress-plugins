@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Úmysly svätých omší
  * Description: Úmysly svätých omší a liturgický kalendár farnosti uložené v databáze. Verejný výpis a heslom chránená správa cez shortcody.
- * Version:     1.2.0
+ * Version:     1.3.0
  * Requires at least: 5.9
  * Requires PHP: 8.0
  * Author:      Mikulas Polak
@@ -11,6 +11,7 @@
  * Text Domain: umysly-omsi
  *
  * Changelog:
+ *   1.3.0 - Release package generated.
  *   1.2.0 - Release package generated.
  *   1.1.0 - Release package generated.
  *   1.0.0 - First release: database based Mass intentions, CSV import / export, snapshots, [umysly-svatych-omsi-nove] and [umysly-svatych-omsi-admin].
@@ -22,8 +23,8 @@ if (! defined('ABSPATH')) {
 
 define('UMYSLY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('UMYSLY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('UMYSLY_VERSION', '1.2.0');
-define('UMYSLY_DB_VERSION', '1.2.0');
+define('UMYSLY_VERSION', '1.3.0');
+define('UMYSLY_DB_VERSION', '1.3.0');
 define('UMYSLY_CRON_HOOK', 'umysly_daily_maintenance');
 
 foreach (

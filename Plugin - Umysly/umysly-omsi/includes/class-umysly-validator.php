@@ -15,11 +15,13 @@ if (class_exists('Umysly_Validator')) {
 class Umysly_Validator
 {
     const MAX_INTENTION = 500;
-    const MAX_DAY_NAME = 80;
-    const MAX_TYPE = 40;
     const MAX_CELEBRATION = 190;
     const MAX_PRIEST = 120;
     const MAX_DONATION = 99999.99;
+
+    /** Celebration types that are shown with a day; an ordinary day ("bežný deň") has an empty type. */
+    const TYPES = array('slávnosť', 'sviatok', 'spomienka');
+    const ORDINARY_DAY_LABEL = 'bežný deň';
 
     const WEEKDAYS = array(
         1 => 'pondelok',
@@ -187,20 +189,25 @@ class Umysly_Validator
     }
 
     /**
-     * Whether a day name mentions the real weekday (e.g. "prvý piatok" on a Friday).
+     * Map free text to one of the four celebration types.
      *
-     * @param string $day_name
-     * @param string $date
-     * @return bool
+     * @param mixed $value
+     * @return string|null The canonical type, "" for an ordinary day ("bežný deň" or empty), null when not allowed.
      */
-    public static function weekday_matches($day_name, $date)
+    public static function normalize_type($value)
     {
-        $folded = self::fold($day_name);
-        if ('' === $folded) {
-            return true;
+        $folded = self::fold(self::clean_text($value));
+        if ('' === $folded || self::fold(self::ORDINARY_DAY_LABEL) === $folded) {
+            return '';
         }
 
-        return false !== strpos($folded, self::fold(self::weekday_name($date)));
+        foreach (self::TYPES as $type) {
+            if (self::fold($type) === $folded) {
+                return $type;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -250,26 +257,24 @@ class Umysly_Validator
     /**
      * Validate the editable fields of a day.
      *
-     * @param array<string, mixed> $input day_name, type, name
+     * @param array<string, mixed> $input type, name
      * @return array{values:array<string,string>,errors:array<string,string>}
      */
     public static function validate_day(array $input)
     {
         $errors = array();
-        $limits = array(
-            'day_name' => array(self::MAX_DAY_NAME, 'Názov dňa'),
-            'type' => array(self::MAX_TYPE, 'Typ slávenia'),
-            'name' => array(self::MAX_CELEBRATION, 'Názov slávenia'),
-        );
 
-        $values = array();
-        foreach ($limits as $field => $limit) {
-            $values[$field] = self::clean_text($input[$field] ?? '');
-            if (self::length($values[$field]) > $limit[0]) {
-                $errors[$field] = sprintf('%s môže mať najviac %d znakov.', $limit[1], $limit[0]);
-            }
+        $type = self::normalize_type($input['type'] ?? '');
+        if (null === $type) {
+            $errors['type'] = 'Vyberte jeden z typov: slávnosť, sviatok, spomienka alebo bežný deň.';
+            $type = '';
         }
 
-        return array('values' => $values, 'errors' => $errors);
+        $name = self::clean_text($input['name'] ?? '');
+        if (self::length($name) > self::MAX_CELEBRATION) {
+            $errors['name'] = sprintf('Názov slávenia môže mať najviac %d znakov.', self::MAX_CELEBRATION);
+        }
+
+        return array('values' => array('type' => $type, 'name' => $name), 'errors' => $errors);
     }
 }

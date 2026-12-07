@@ -19,13 +19,10 @@ if (!inputPath) {
 const MONTHS = ["január", "február", "marec", "apríl", "máj", "jún", "júl", "august", "september", "október", "november", "december"];
 const WEEKDAYS = ["nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota"]; // Date#getUTCDay() order
 const TYPES = new Set(["slávnosť", "sviatok", "spomienka", "vlastné slávenie"]);
-const HEADER = ["datum", "nazov_dna", "typ_slavenia", "nazov_slavenia", "cas", "umysel", "milodar", "knaz"];
-
-// Typos found in the workbook; every correction is listed in the report.
-const TEXT_FIXES = new Map([
-  ["Kvetná Nedeľa", "Kvetná nedeľa"],
-  ["Velkonočná nedeľa", "Veľkonočná nedeľa"],
-]);
+const HEADER = ["datum", "typ_slavenia", "nazov_slavenia", "cas", "umysel", "milodar", "knaz"];
+// "vlastné slávenie" is still recognised in the workbook, but it is no longer an allowed type: such days become ordinary days
+// and keep their celebration name (Veľký piatok, Biela sobota, Všetci zosnulí).
+const OUTPUT_TYPES = new Set(["slávnosť", "sviatok", "spomienka"]);
 
 const problems = [];
 const notes = [];
@@ -154,15 +151,6 @@ function parseDayCell(text) {
   };
 }
 
-function fixText(value, context) {
-  const fixed = TEXT_FIXES.get(value);
-  if (fixed) {
-    notes.push(`${context}: "${value}" -> "${fixed}"`);
-    return fixed;
-  }
-  return value;
-}
-
 function timeFromFraction(value) {
   const minutes = Math.round(value * 1440);
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -219,11 +207,14 @@ sheets.forEach((sheet, index) => {
             problems.push(`${where}: duplicate day ${iso}.`);
             current = null;
           } else {
+            if (parsed.type && !OUTPUT_TYPES.has(parsed.type)) {
+              notes.push(`${iso}: type "${parsed.type}" -> ordinary day (name kept: "${parsed.name}")`);
+            }
             current = {
               date: iso,
-              dayName: fixText(parsed.dayName, `${iso} day name`),
-              type: parsed.type,
-              name: fixText(parsed.name, `${iso} celebration name`),
+              dayName: parsed.dayName, // only used to cross-check the weekday; it is not stored
+              type: OUTPUT_TYPES.has(parsed.type) ? parsed.type : "",
+              name: parsed.name,
               masses: [],
               weekday: WEEKDAYS[parsedDate.getUTCDay()],
             };
@@ -291,10 +282,10 @@ function line(values, guardedIndexes) {
   return values.map((value, index) => field(value, guardedIndexes.includes(index))).join(";") + "\r\n";
 }
 
-const guarded = [1, 2, 3, 5, 7];
+const guarded = [1, 2, 4, 6];
 let csv = "\uFEFF" + line(HEADER, []);
 for (const day of [...days.values()].sort((a, b) => a.date.localeCompare(b.date))) {
-  const base = [day.date, day.dayName, day.type, day.name];
+  const base = [day.date, day.type, day.name];
   if (day.masses.length === 0) {
     csv += line([...base, "", "", "", ""], guarded);
     continue;
@@ -312,7 +303,7 @@ console.log(`Year: ${year}`);
 console.log(`Days: ${days.size}, Masses: ${massCount} (time cells in workbook: ${massCells})`);
 console.log(`Masses with an intention: ${filled}, without: ${massCount - filled}`);
 console.log("Celebration types:", JSON.stringify(typeCounts));
-if (notes.length) console.log("Corrections:\n  " + notes.join("\n  "));
+if (notes.length) console.log("Changes:\n  " + notes.join("\n  "));
 
 if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n  ` + problems.join("\n  "));

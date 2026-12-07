@@ -10,15 +10,26 @@
   var dialog = root.querySelector("[data-umysly-dialog]");
   var toast = root.querySelector("[data-umysly-toast]");
   var changes = root.querySelector("[data-umysly-changes]");
-  var types = [];
   var toastTimer = null;
   var lastTrigger = null;
   var busy = false;
 
-  try {
-    types = JSON.parse(root.getAttribute("data-types") || "[]");
-  } catch (error) {
-    types = [];
+  // The four celebration types are fixed; an ordinary day has the empty value.
+  var TYPE_OPTIONS = [
+    { value: "slávnosť", label: "Slávnosť" },
+    { value: "sviatok", label: "Sviatok" },
+    { value: "spomienka", label: "Spomienka" },
+    { value: "", label: "Bežný deň" },
+  ];
+
+  // Accepts 17:30, 7:30, 17.30, 1730 and 930; anything else is left for the validation to report.
+  function normalizeTime(value) {
+    var text = value.trim();
+    var match = /^(\d{1,2})[:.](\d{2})$/.exec(text) || /^(\d{1,2})(\d{2})$/.exec(text);
+    if (!match) {
+      return value;
+    }
+    return ("0" + match[1]).slice(-2) + ":" + match[2];
   }
 
   function el(tag, attributes, children) {
@@ -68,15 +79,25 @@
             if (json && typeof json === "object") {
               return json;
             }
-            return failure("Server odpovedal neočakávane (" + response.status + "). Obnovte stránku.");
+            return failure(
+              "Server odpovedal neočakávane (" +
+                response.status +
+                "). Obnovte stránku.",
+            );
           },
           function () {
-            return failure("Server odpovedal neočakávane (" + response.status + "). Obnovte stránku.");
+            return failure(
+              "Server odpovedal neočakávane (" +
+                response.status +
+                "). Obnovte stránku.",
+            );
           },
         );
       })
       .catch(function () {
-        return failure("Spojenie so serverom zlyhalo. Skontrolujte pripojenie a skúste to znova.");
+        return failure(
+          "Spojenie so serverom zlyhalo. Skontrolujte pripojenie a skúste to znova.",
+        );
       });
   }
 
@@ -126,13 +147,18 @@
     }
 
     fresh.hidden = current.hidden;
-    fresh.classList.toggle("is-active", current.classList.contains("is-active"));
+    fresh.classList.toggle(
+      "is-active",
+      current.classList.contains("is-active"),
+    );
     current.parentNode.replaceChild(fresh, current);
     widget.dispatchEvent(new CustomEvent("umysly:refresh"));
   }
 
   function highlightDay(date) {
-    var day = date && widget.querySelector('.umysly-intentions__day[data-date="' + date + '"]');
+    var day =
+      date &&
+      widget.querySelector('.umysly-intentions__day[data-date="' + date + '"]');
     if (!day) {
       return;
     }
@@ -165,7 +191,45 @@
     });
   }
 
+  function buildRadioField(spec) {
+    var fieldset = el("fieldset", {
+      className: "umysly-admin__field umysly-admin__radios",
+    });
+    fieldset.appendChild(el("legend", { text: spec.label }));
+
+    spec.options.forEach(function (option, index) {
+      var id = "umysly-field-" + spec.name + "-" + index;
+      var radio = el("input", { type: "radio", id: id, name: spec.name });
+      radio.value = option.value;
+      radio.checked = option.value === (spec.value || "");
+      fieldset.appendChild(
+        el("label", { className: "umysly-admin__radio", htmlFor: id }, [
+          radio,
+          el("span", { text: option.label }),
+        ]),
+      );
+    });
+
+    if (spec.hint) {
+      fieldset.appendChild(
+        el("small", { className: "umysly-admin__hint", text: spec.hint }),
+      );
+    }
+    fieldset.appendChild(
+      el("span", {
+        className: "umysly-admin__field-error",
+        "data-error-for": spec.name,
+        hidden: true,
+      }),
+    );
+    return fieldset;
+  }
+
   function buildField(spec) {
+    if (spec.type === "radio") {
+      return buildRadioField(spec);
+    }
+
     var id = "umysly-field-" + spec.name;
     var input;
     if (spec.type === "textarea") {
@@ -200,27 +264,30 @@
     if (spec.placeholder) {
       input.placeholder = spec.placeholder;
     }
-    if (spec.list) {
-      input.setAttribute("list", spec.list.id);
+    if (spec.pattern) {
+      input.setAttribute("pattern", spec.pattern);
+      input.title = spec.patternTitle || "";
+    }
+    if (spec.normalize) {
+      var normalize = function () {
+        input.value = spec.normalize(input.value);
+      };
+      input.addEventListener("blur", normalize);
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+          normalize();
+        }
+      });
     }
 
     var wrapper = el("div", { className: "umysly-admin__field" }, [
       el("label", { htmlFor: id, text: spec.label }),
       input,
     ]);
-    if (spec.list) {
-      wrapper.appendChild(
-        el(
-          "datalist",
-          { id: spec.list.id },
-          spec.list.options.map(function (option) {
-            return el("option", { value: option });
-          }),
-        ),
-      );
-    }
     if (spec.hint) {
-      wrapper.appendChild(el("small", { className: "umysly-admin__hint", text: spec.hint }));
+      wrapper.appendChild(
+        el("small", { className: "umysly-admin__hint", text: spec.hint }),
+      );
     }
     wrapper.appendChild(
       el("span", {
@@ -233,13 +300,19 @@
   }
 
   function clearErrors(form) {
-    Array.prototype.forEach.call(form.querySelectorAll("[data-error-for]"), function (node) {
-      node.hidden = true;
-      node.textContent = "";
-    });
-    Array.prototype.forEach.call(form.querySelectorAll("[aria-invalid]"), function (node) {
-      node.removeAttribute("aria-invalid");
-    });
+    Array.prototype.forEach.call(
+      form.querySelectorAll("[data-error-for]"),
+      function (node) {
+        node.hidden = true;
+        node.textContent = "";
+      },
+    );
+    Array.prototype.forEach.call(
+      form.querySelectorAll("[aria-invalid]"),
+      function (node) {
+        node.removeAttribute("aria-invalid");
+      },
+    );
     var general = form.querySelector(".umysly-admin__form-error");
     general.hidden = true;
     general.textContent = "";
@@ -249,7 +322,7 @@
     var focused = false;
     Object.keys(data.fields || {}).forEach(function (name) {
       var holder = form.querySelector('[data-error-for="' + name + '"]');
-      var input = form.elements[name];
+      var input = form.querySelector('[name="' + name + '"]');
       if (holder) {
         holder.textContent = data.fields[name];
         holder.hidden = false;
@@ -284,9 +357,20 @@
     dialog.textContent = "";
 
     var form = el("form", { className: "umysly-admin__form" });
-    form.appendChild(el("h3", { id: "umysly-dialog-title", className: "umysly-admin__dialog-title", text: options.title }));
+    form.appendChild(
+      el("h3", {
+        id: "umysly-dialog-title",
+        className: "umysly-admin__dialog-title",
+        text: options.title,
+      }),
+    );
     if (options.subtitle) {
-      form.appendChild(el("p", { className: "umysly-admin__dialog-subtitle", text: options.subtitle }));
+      form.appendChild(
+        el("p", {
+          className: "umysly-admin__dialog-subtitle",
+          text: options.subtitle,
+        }),
+      );
     }
     if (options.body) {
       form.appendChild(options.body);
@@ -294,19 +378,32 @@
     (options.fields || []).forEach(function (spec) {
       form.appendChild(buildField(spec));
     });
-    form.appendChild(el("p", { className: "umysly-admin__form-error", role: "alert", hidden: true }));
+    form.appendChild(
+      el("p", {
+        className: "umysly-admin__form-error",
+        role: "alert",
+        hidden: true,
+      }),
+    );
 
-    var cancel = el("button", { type: "button", className: "umysly-admin__button is-secondary", text: "Zrušiť" });
+    var cancel = el("button", {
+      type: "button",
+      className: "umysly-admin__button is-secondary",
+      text: "Zrušiť",
+    });
     var submit = el("button", {
       type: "submit",
-      className: "umysly-admin__button " + (options.danger ? "is-danger-solid" : "is-primary"),
+      className:
+        "umysly-admin__button " +
+        (options.danger ? "is-danger-solid" : "is-primary"),
       text: options.submitLabel,
     });
     var actions = el("div", { className: "umysly-admin__dialog-actions" });
     if (options.secondary) {
       var secondary = el("button", {
         type: "button",
-        className: "umysly-admin__button is-danger umysly-admin__dialog-secondary",
+        className:
+          "umysly-admin__button is-danger umysly-admin__dialog-secondary",
         text: options.secondary.label,
       });
       secondary.addEventListener("click", options.secondary.onClick);
@@ -328,9 +425,10 @@
         params[key] = options.params[key];
       });
       Array.prototype.forEach.call(form.elements, function (field) {
-        if (field.name) {
-          params[field.name] = field.value;
+        if (!field.name || (field.type === "radio" && !field.checked)) {
+          return;
         }
+        params[field.name] = field.value;
       });
 
       clearErrors(form);
@@ -368,7 +466,20 @@
 
   function massFields(source) {
     return [
-      { name: "time", label: "Čas", type: "time", value: source.time, required: true },
+      {
+        name: "time",
+        label: "Čas",
+        type: "text",
+        value: source.time,
+        required: true,
+        inputMode: "numeric",
+        maxLength: 5,
+        placeholder: "HH:MM, napr. 17:30",
+        pattern: "([01]?[0-9]|2[0-3]):[0-5][0-9]",
+        patternTitle: "Čas v 24-hodinovom formáte, napr. 17:30",
+        normalize: normalizeTime,
+        hint: "24-hodinový formát.",
+      },
       {
         name: "intention",
         label: "Úmysel",
@@ -393,7 +504,9 @@
       return "";
     }
     var number = parseFloat(value);
-    var text = Number.isInteger(number) ? String(number) : number.toFixed(2).replace(".", ",");
+    var text = Number.isInteger(number)
+      ? String(number)
+      : number.toFixed(2).replace(".", ",");
     return text + " €";
   }
 
@@ -408,7 +521,9 @@
 
   // The month that is currently shown in the month picker.
   function selectedMonth() {
-    var option = widget.querySelector('[data-umysly-intentions-month-option][aria-selected="true"]');
+    var option = widget.querySelector(
+      '[data-umysly-intentions-month-option][aria-selected="true"]',
+    );
     if (option) {
       return option.getAttribute("data-month");
     }
@@ -418,7 +533,9 @@
 
   function openAddDialog() {
     var month = selectedMonth();
-    var panel = month && widget.querySelector('[data-umysly-intentions-panel="' + month + '"]');
+    var panel =
+      month &&
+      widget.querySelector('[data-umysly-intentions-panel="' + month + '"]');
     if (!panel) {
       return;
     }
@@ -430,7 +547,10 @@
         var weekday = day.querySelector(".umysly-intentions__weekday");
         return {
           value: day.getAttribute("data-date"),
-          label: (number ? number.textContent : "") + " " + (weekday ? weekday.textContent : ""),
+          label:
+            (number ? number.textContent : "") +
+            " " +
+            (weekday ? weekday.textContent : ""),
         };
       },
     );
@@ -443,9 +563,15 @@
 
     openDialog({
       title: "Pridať omšu",
-      fields: [{ name: "date", label: "Deň", type: "select", options: options, value: selected }].concat(
-        massFields({ time: "", intention: "", donation: "" }),
-      ),
+      fields: [
+        {
+          name: "date",
+          label: "Deň",
+          type: "select",
+          options: options,
+          value: selected,
+        },
+      ].concat(massFields({ time: "", intention: "", donation: "" })),
       submitLabel: "Uložiť",
       action: "umysly_admin_save_mass",
       params: { mass_id: 0 },
@@ -456,7 +582,9 @@
     var source = {
       time: row.getAttribute("data-time"),
       intention: row.getAttribute("data-intention"),
-      donation: (row.getAttribute("data-donation") || "").replace(/\.00$/, "").replace(".", ","),
+      donation: (row.getAttribute("data-donation") || "")
+        .replace(/\.00$/, "")
+        .replace(".", ","),
     };
 
     openDialog({
@@ -465,7 +593,10 @@
       fields: massFields(source),
       submitLabel: "Uložiť",
       action: "umysly_admin_save_mass",
-      params: { mass_id: row.getAttribute("data-mass-id"), rev: row.getAttribute("data-rev") },
+      params: {
+        mass_id: row.getAttribute("data-mass-id"),
+        rev: row.getAttribute("data-rev"),
+      },
       secondary: {
         label: "Odstrániť omšu",
         onClick: function () {
@@ -496,29 +627,39 @@
       submitLabel: "Odstrániť omšu",
       danger: true,
       action: "umysly_admin_delete_mass",
-      params: { mass_id: row.getAttribute("data-mass-id"), rev: row.getAttribute("data-rev") },
+      params: {
+        mass_id: row.getAttribute("data-mass-id"),
+        rev: row.getAttribute("data-rev"),
+      },
     });
   }
 
   function openDayDialog(day) {
     openDialog({
       title: "Upraviť deň",
-      subtitle: day.getAttribute("data-date-label") + " (dátum sa nedá zmeniť)",
+      subtitle: day.getAttribute("data-date-label"),
       fields: [
-        { name: "day_name", label: "Názov dňa", value: day.getAttribute("data-day-name"), maxLength: 80, hint: "Napr. piatok, prvý piatok, prvá sobota." },
         {
           name: "type",
           label: "Typ slávenia",
+          type: "radio",
+          options: TYPE_OPTIONS,
           value: day.getAttribute("data-type"),
-          maxLength: 40,
-          list: { id: "umysly-types", options: types },
-          hint: "Napr. spomienka, slávnosť, sviatok. Prázdne = bežný deň.",
         },
-        { name: "name", label: "Názov slávenia", value: day.getAttribute("data-celebration"), maxLength: 190, hint: "Napr. Sv. Vojtech, Zjavenie Pána." },
+        {
+          name: "name",
+          label: "Názov slávenia",
+          value: day.getAttribute("data-celebration"),
+          maxLength: 190,
+          hint: "Napr. Sv. Vojtech, Zjavenie Pána.",
+        },
       ],
       submitLabel: "Uložiť",
       action: "umysly_admin_save_day",
-      params: { date: day.getAttribute("data-date"), rev: day.getAttribute("data-rev") },
+      params: {
+        date: day.getAttribute("data-date"),
+        rev: day.getAttribute("data-rev"),
+      },
     });
   }
 
