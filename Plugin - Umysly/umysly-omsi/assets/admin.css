@@ -1,0 +1,479 @@
+/* Frontend admin of Mass intentions. Builds on public.css (same list design) and adds the editing controls. */
+
+.umysly-admin {
+  margin: 0.75rem 0;
+  color: #1d2630;
+}
+
+.umysly-admin__notice {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: #fff4e2;
+  color: #754000;
+}
+
+/* The add button sits at the right end of the controls row (month picker + search). */
+.umysly-admin .umysly-admin__add {
+  margin-left: auto;
+  min-height: 44px;
+  padding-right: 1.1rem;
+  padding-left: 1.1rem;
+  border-radius: 24px;
+}
+
+/* Buttons */
+.umysly-admin__button {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #537891;
+  border-radius: 4px;
+  background: #fff;
+  color: #36576c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.umysly-admin__button:hover,
+.umysly-admin__button:focus-visible {
+  background: #edf4f7;
+}
+
+.umysly-admin__button:focus-visible,
+.umysly-admin__icon-button:focus-visible,
+.umysly-admin__toast-button:focus-visible {
+  outline: 3px solid rgb(83 120 145 / 35%);
+  outline-offset: 2px;
+}
+
+.umysly-admin__button.is-primary {
+  background: #537891;
+  color: #fff;
+}
+
+.umysly-admin__button.is-primary:hover,
+.umysly-admin__button.is-primary:focus-visible {
+  background: #3f657e;
+}
+
+.umysly-admin__button.is-danger {
+  border-color: #9a4a43;
+  color: #8c3831;
+}
+
+.umysly-admin__button.is-danger:hover,
+.umysly-admin__button.is-danger:focus-visible {
+  background: #fff0ee;
+}
+
+.umysly-admin__button.is-danger-solid {
+  border-color: #8c3831;
+  background: #9a4a43;
+  color: #fff;
+}
+
+.umysly-admin__button.is-danger-solid:hover,
+.umysly-admin__button.is-danger-solid:focus-visible {
+  background: #8c3831;
+}
+
+.umysly-admin__button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.umysly-admin__icon-button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: #537891;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.umysly-admin__icon-button:hover,
+.umysly-admin__icon-button:focus-visible {
+  background: #eaf3f7;
+  color: #123653;
+}
+
+.umysly-admin__icon-button svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.umysly-admin__icon-button.is-small {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.umysly-admin__icon-button.is-small svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+/* Month status */
+.umysly-admin__month-status {
+  margin: 0 0 0.65rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.92rem;
+}
+
+.umysly-admin__month-status.is-public {
+  background: #e3f1e6;
+  color: #1f5130;
+}
+
+.umysly-admin__month-status.is-hidden {
+  background: #fff4e2;
+  color: #754000;
+}
+
+/* Days and Masses */
+.umysly-admin__day-body {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+/* time | intention | donation | edit */
+.umysly-admin .umysly-intentions__list li {
+  grid-template-columns: 3.4rem minmax(0, 1fr) 4.5rem 2.25rem;
+  align-items: center;
+}
+
+.umysly-admin__mass.is-missing .umysly-intentions__time {
+  background: #ffe9c7;
+  color: #754000;
+}
+
+.umysly-admin__missing {
+  min-width: 0;
+  color: #9a5b00;
+  font-style: italic;
+}
+
+.umysly-admin__donation {
+  color: #36576c;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.umysly-admin__no-masses {
+  margin: 0;
+  color: #8aa0ad;
+  font-style: italic;
+}
+
+.umysly-admin .umysly-intentions__date-main .umysly-admin__icon-button {
+  margin-left: -0.25rem;
+}
+
+.umysly-admin .umysly-intentions__day.is-flash {
+  animation: umysly-admin-flash 1.8s ease-out;
+}
+
+@keyframes umysly-admin-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px rgb(217 164 65 / 70%);
+  }
+
+  100% {
+    box-shadow: 0 0 0 3px rgb(217 164 65 / 0%);
+  }
+}
+
+/* Dialog */
+.umysly-admin__dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid #d5e8f1;
+  border-radius: 12px;
+  background: #fff;
+  color: #1d2630;
+  font: inherit;
+  box-shadow: 0 16px 48px rgb(18 54 83 / 30%);
+}
+
+.umysly-admin__dialog::backdrop {
+  background: rgb(18 54 83 / 45%);
+}
+
+.umysly-admin__form {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.25rem;
+}
+
+.umysly-admin__dialog-title {
+  margin: 0;
+  color: #123653;
+  font-size: 1.2rem;
+}
+
+.umysly-admin__dialog-subtitle {
+  margin: -0.4rem 0 0;
+  color: #53636d;
+}
+
+.umysly-admin__field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.umysly-admin__field label {
+  color: #36576c;
+  font-weight: 600;
+}
+
+.umysly-admin__field input,
+.umysly-admin__field select,
+.umysly-admin__field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #b8d3df;
+  border-radius: 8px;
+  background: #fff;
+  color: #1d2630;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.umysly-admin__field textarea {
+  resize: vertical;
+}
+
+.umysly-admin__field input:focus-visible,
+.umysly-admin__field select:focus-visible,
+.umysly-admin__field textarea:focus-visible {
+  border-color: #8fb4c5;
+  outline: 3px solid rgb(83 120 145 / 25%);
+  outline-offset: 1px;
+}
+
+.umysly-admin__field [aria-invalid="true"] {
+  border-color: #9a4a43;
+  background: #fff8f7;
+}
+
+.umysly-admin__hint {
+  color: #718899;
+}
+
+.umysly-admin__field-error,
+.umysly-admin__form-error {
+  margin: 0;
+  color: #8c3831;
+  font-size: 0.92rem;
+}
+
+.umysly-admin__field-error[hidden],
+.umysly-admin__form-error[hidden] {
+  display: none;
+}
+
+.umysly-admin__summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem 0.85rem;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: #fff4f2;
+}
+
+.umysly-admin__summary dt {
+  color: #718899;
+  font-weight: 600;
+}
+
+.umysly-admin__summary dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.umysly-admin__dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.umysly-admin__dialog-secondary {
+  margin-right: auto;
+}
+
+.umysly-admin__dialog-actions .umysly-admin__button {
+  min-height: 44px;
+  padding-right: 1.1rem;
+  padding-left: 1.1rem;
+}
+
+/* Toast */
+.umysly-admin__toast {
+  position: fixed;
+  z-index: 100000;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  display: flex;
+  max-width: 34rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: #24323b;
+  color: #fff;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+}
+
+.umysly-admin__toast[hidden] {
+  display: none;
+}
+
+.umysly-admin__toast.is-error {
+  background: #8c3831;
+}
+
+.umysly-admin__toast-button {
+  flex: 0 0 auto;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.umysly-admin__toast-button:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+/* Recent changes */
+.umysly-admin__changes {
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #d5e8f1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.umysly-admin__changes summary {
+  color: #36576c;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.umysly-admin__changes-list {
+  display: grid;
+  gap: 0;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.umysly-admin__changes-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid #e2e8eb;
+}
+
+.umysly-admin__changes-list li:last-child {
+  border-bottom: 0;
+}
+
+.umysly-admin__change-time {
+  color: #718899;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.umysly-admin__change-text {
+  min-width: 0;
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
+
+.umysly-admin__change-state {
+  color: #718899;
+  font-style: italic;
+}
+
+.umysly-admin__changes-empty {
+  margin: 0.6rem 0 0;
+  color: #718899;
+}
+
+@media (max-width: 600px) {
+  .umysly-admin .umysly-intentions__list li {
+    grid-template-columns: 3.2rem minmax(0, 1fr) 3.1rem 2.5rem;
+    gap: 0.4rem;
+  }
+
+  .umysly-admin__icon-button {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .umysly-admin__icon-button.is-small {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .umysly-admin__donation {
+    font-size: 0.85rem;
+  }
+
+  .umysly-admin .umysly-admin__add {
+    order: -1;
+    flex: 0 0 100%;
+    margin-left: 0;
+  }
+
+  .umysly-admin__dialog-secondary {
+    order: 3;
+    flex: 0 0 100%;
+    margin-right: 0;
+  }
+
+  .umysly-admin__summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .umysly-admin__summary dd {
+    margin-bottom: 0.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .umysly-admin .umysly-intentions__day.is-flash {
+    animation: none;
+    box-shadow: 0 0 0 3px rgb(217 164 65 / 70%);
+  }
+}

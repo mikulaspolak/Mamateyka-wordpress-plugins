@@ -6,6 +6,10 @@ for the Mamateyka website.
 ## Projects
 
 - **Farske oznamy** — parish announcements and Mass-intention displays.
+- **Umysly omsi** — standalone, database based Mass intentions and parish
+  liturgical calendar (no Google Drive): public list `[umysly-svatych-omsi-nove]`,
+  password protected editing `[umysly-svatych-omsi-admin]`, CSV import / export
+  and snapshots.
 - **Knizica Mamateyka** — a small library catalogue and reservation plugin.
 - **Hero Carousel Mini Plugin** — a carousel for selected website content.
 - **Breakdance Elements by Miki** — custom Breakdance elements (section
@@ -28,8 +32,10 @@ with its existing plugin slug. Its `build-release.ps1` script is kept at the
 project root, and generated release ZIPs are stored in `Releases/`.
 
 The Books project also contains `Build Scripts/` for the catalogue-enrichment
-tool and `Databases/` for its JSON files. Standalone website integrations are
-kept in their own `Script - ...` project folders.
+tool and `Databases/` for its JSON files. The Umysly project keeps its initial
+data in `Databases/db2027.csv`, the Excel converter in `Build Scripts/` and
+plain PHP tests in `Tests/` (`php Tests/run.php`). Standalone website
+integrations are kept in their own `Script - ...` project folders.
 
 ## Building plugin releases
 
@@ -43,7 +49,9 @@ before saving it under `Releases/`.
 The three scripts share the same name and workflow, while retaining the
 plugin-specific version fields and release notes. Exception: the Breakdance
 Elements by Miki script does not bump the version; it reads it from the plugin
-header, so bump it manually first.
+header, so bump it manually first. The Umysly omsi script ships the version
+already written in the plugin file when `Releases/` has no ZIP yet and bumps
+the minor version afterwards.
 
 ## Adding Breakdance elements
 

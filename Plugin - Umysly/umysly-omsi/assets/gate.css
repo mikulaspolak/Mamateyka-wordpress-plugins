@@ -1,0 +1,152 @@
+/* Password gate of the Mass intentions admin page. Same design as the gate of "Príprava farských oznamov". */
+
+body.umysly-password-page {
+  min-height: 100vh;
+  background: #f4f8fa;
+}
+
+.umysly-password-gate,
+.umysly-password-gate * {
+  box-sizing: border-box;
+}
+
+.umysly-password-gate {
+  width: min(1100px, calc(100% - 40px));
+  margin: clamp(32px, 7vh, 76px) auto;
+  overflow: hidden;
+  border: 1px solid #8aa5b2;
+  border-radius: 26px;
+  background: #f5f8fa;
+  box-shadow: 0 18px 46px rgba(45, 75, 91, 0.12);
+}
+
+.umysly-password-gate__content {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.umysly-password-gate__copy {
+  align-self: center;
+  padding: clamp(30px, 5vw, 64px);
+}
+
+.umysly-password-gate__eyebrow {
+  margin: 0 0 14px;
+  color: #587d93;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.umysly-password-gate__copy h1 {
+  margin: 0 0 18px;
+  color: #202b33;
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  line-height: 1.12;
+}
+
+.umysly-password-gate__copy > p:last-child {
+  margin: 0;
+  color: #36434b;
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.umysly-password-gate__form-panel {
+  display: grid;
+  align-items: center;
+  padding: clamp(28px, 4vw, 48px);
+  background: #e5eff4;
+}
+
+.umysly-password-gate__form {
+  display: grid;
+  gap: 13px;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.umysly-password-gate__form label {
+  color: #202b33;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.umysly-password-gate__form input {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  border: 1px solid #829eac;
+  border-radius: 12px;
+  background: #fff;
+  color: #202b33;
+  font: inherit;
+}
+
+.umysly-password-gate__form input:focus {
+  border-color: #587d93;
+  outline: 3px solid rgba(88, 125, 147, 0.2);
+}
+
+.umysly-password-gate__form button {
+  min-height: 54px;
+  margin-top: 7px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 12px;
+  background: #587d93;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.umysly-password-gate__form button:hover {
+  background: #456b82;
+  transform: translateY(-1px);
+}
+
+.umysly-password-gate__form button:focus-visible {
+  outline: 3px solid #202b33;
+  outline-offset: 3px;
+}
+
+.umysly-password-gate__error {
+  margin: 0;
+  color: #8c3831;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .umysly-password-gate {
+    width: min(100% - 28px, 540px);
+    margin: 28px auto;
+    border-radius: 20px;
+  }
+
+  .umysly-password-gate__content {
+    grid-template-columns: 1fr;
+  }
+
+  .umysly-password-gate__copy {
+    padding: 30px 26px 24px;
+  }
+
+  .umysly-password-gate__form-panel {
+    padding: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .umysly-password-gate__form button {
+    transition: none;
+  }
+
+  .umysly-password-gate__form button:hover {
+    transform: none;
+  }
+}

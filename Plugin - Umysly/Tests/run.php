@@ -1,0 +1,280 @@
+<?php
+
+/**
+ * Plain PHP tests for the WordPress-free classes.
+ * Run: php Tests/run.php
+ */
+
+define('ABSPATH', __DIR__);
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
+set_error_handler(static function ($severity, $message, $file, $line) {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+$includes = __DIR__ . '/../umysly-omsi/includes/';
+require $includes . 'class-umysly-validator.php';
+require $includes . 'class-umysly-schedule.php';
+require $includes . 'class-umysly-csv.php';
+require $includes . 'class-umysly-import.php';
+
+$GLOBALS['passed'] = 0;
+$GLOBALS['failed'] = 0;
+
+function check($condition, $label)
+{
+    if ($condition) {
+        $GLOBALS['passed']++;
+        return;
+    }
+    $GLOBALS['failed']++;
+    echo "FAIL: $label\n";
+}
+
+function same($expected, $actual, $label)
+{
+    if ($expected === $actual) {
+        $GLOBALS['passed']++;
+        return;
+    }
+    $GLOBALS['failed']++;
+    echo "FAIL: $label\n  expected: " . var_export($expected, true) . "\n  actual:   " . var_export($actual, true) . "\n";
+}
+
+function day($date, $name, $type, $celebration, array $masses)
+{
+    return array('date' => $date, 'day_name' => $name, 'type' => $type, 'name' => $celebration, 'masses' => $masses);
+}
+
+function mass($time, $intention = '', $donation = null, $priest = '')
+{
+    return array('time' => $time, 'intention' => $intention, 'donation' => $donation, 'priest' => $priest);
+}
+
+// --- Validator -------------------------------------------------------------
+same('17:30', Umysly_Validator::normalize_time('17:30'), 'time HH:MM');
+same('07:05', Umysly_Validator::normalize_time('7:05'), 'time H:MM');
+same('17:30', Umysly_Validator::normalize_time('17:30:00'), 'time with seconds');
+same(null, Umysly_Validator::normalize_time('24:00'), 'time hour too large');
+same(null, Umysly_Validator::normalize_time('12:60'), 'time minute too large');
+same(null, Umysly_Validator::normalize_time('abc'), 'time garbage');
+
+same('2027-01-03', Umysly_Validator::normalize_date('2027-01-03'), 'date ISO');
+same('2027-01-03', Umysly_Validator::normalize_date('3.1.2027'), 'date Slovak');
+same('2027-01-03', Umysly_Validator::normalize_date('03. 01. 2027'), 'date Slovak with spaces');
+same(null, Umysly_Validator::normalize_date('2027-02-29'), 'date non-existent');
+same(null, Umysly_Validator::normalize_date('31.4.2027'), 'date non-existent April 31');
+same(null, Umysly_Validator::normalize_date(''), 'date empty');
+
+same(array(true, null), Umysly_Validator::normalize_donation(''), 'donation empty');
+same(array(true, '10.00'), Umysly_Validator::normalize_donation('10'), 'donation integer');
+same(array(true, '12.50'), Umysly_Validator::normalize_donation('12,5 €'), 'donation comma + euro');
+same(array(true, '0.00'), Umysly_Validator::normalize_donation('0'), 'donation zero');
+same(array(false, null), Umysly_Validator::normalize_donation('-5'), 'donation negative');
+same(array(false, null), Umysly_Validator::normalize_donation('abc'), 'donation text');
+same(array(false, null), Umysly_Validator::normalize_donation('100000'), 'donation too large');
+same(array(false, null), Umysly_Validator::normalize_donation('1.000,50'), 'donation thousand separators');
+
+same('Za † rodičov a deti', Umysly_Validator::clean_text("  Za \u{2020}\t rodičov\n a\u{00A0}deti  "), 'clean_text collapses whitespace');
+same('<b>x</b>', Umysly_Validator::clean_text('<b>x</b>'), 'clean_text keeps markup (escaped on output)');
+same('', Umysly_Validator::clean_text("\xff\xfe"), 'clean_text invalid UTF-8');
+same('piatok', Umysly_Validator::weekday_name('2027-01-01'), '2027-01-01 is Friday');
+same('nedeľa', Umysly_Validator::weekday_name('2027-03-28'), 'Easter 2027 is Sunday');
+check(Umysly_Validator::weekday_matches('prvý piatok', '2027-01-01'), 'weekday matches "prvý piatok"');
+check(! Umysly_Validator::weekday_matches('utorok', '2027-01-01'), 'weekday mismatch detected');
+check(Umysly_Validator::weekday_matches('', '2027-01-01'), 'empty day name never mismatches');
+same('stvrtok', Umysly_Validator::fold('Štvrtok'), 'fold diacritics');
+
+$validated = Umysly_Validator::validate_mass(array('time' => '25:00', 'intention' => str_repeat('a', 501), 'donation' => 'x', 'priest' => ''));
+same(array('time', 'intention', 'donation'), array_keys($validated['errors']), 'validate_mass reports each bad field');
+$validated = Umysly_Validator::validate_mass(array('time' => '9:30', 'intention' => '', 'donation' => '', 'priest' => ''));
+same(array(), $validated['errors'], 'validate_mass allows empty intention');
+same('09:30', $validated['values']['time'], 'validate_mass normalises time');
+$validated = Umysly_Validator::validate_day(array('day_name' => str_repeat('x', 81), 'type' => '', 'name' => ''));
+same(array('day_name'), array_keys($validated['errors']), 'validate_day length');
+
+// --- CSV round trip --------------------------------------------------------
+$days = array(
+    '2027-01-01' => day('2027-01-01', 'prvý piatok', 'slávnosť', 'P. M. Bohorodička', array(mass('12:00', 'Za farníkov', '10.00', 'P. Jozef'), mass('17:30', 'Za † Annu; "Máriu", Jána', '12.50'))),
+    '2027-01-04' => day('2027-01-04', 'pondelok', '', '', array()),
+    '2027-01-05' => day('2027-01-05', 'utorok', '', '', array(mass('12:00', '=HYPERLINK("x")'), mass('17:30', '+1 a -2 @ x'))),
+    '2027-01-06' => day('2027-01-06', 'streda', 'slávnosť', 'Zjavenie Pána', array(mass('12:00', "Viac\nriadkov"))),
+);
+$csv = Umysly_Csv::serialize($days);
+check(0 === strncmp($csv, "\xEF\xBB\xBF", 3), 'export starts with BOM');
+check(false !== strpos($csv, "datum;nazov_dna;typ_slavenia;nazov_slavenia;cas;umysel;milodar;knaz\r\n"), 'export header');
+check(false !== strpos($csv, "'=HYPERLINK"), 'export guards formulas');
+check(false !== strpos($csv, ";10;"), 'export whole donation without decimals');
+
+$parsed = Umysly_Csv::parse($csv, array('slávnosť'));
+same(0, $parsed['error_count'], 'round trip has no errors: ' . json_encode($parsed['errors']));
+$expected = $days;
+$expected['2027-01-04']['masses'] = array();
+$expected['2027-01-06']['masses'][0]['intention'] = 'Viac riadkov';
+foreach ($expected as $date => $item) {
+    foreach ($item['masses'] as $i => $m) {
+        $expected[$date]['masses'][$i]['donation'] = isset($m['donation']) && null !== $m['donation'] ? number_format((float) $m['donation'], 2, '.', '') : null;
+    }
+}
+same($expected, $parsed['days'], 'round trip preserves data');
+same(array(), $parsed['warnings'], 'round trip has no warnings: ' . json_encode($parsed['warnings']));
+
+// --- CSV parsing leniency and errors --------------------------------------
+$comma = "datum,cas,umysel,milodar\n3.1.2027,7:30,Za farníkov,\"1,5\"\n";
+$parsed = Umysly_Csv::parse($comma);
+same(',', $parsed['delimiter'], 'detects comma');
+same('1.50', $parsed['days']['2027-01-03']['masses'][0]['donation'], 'comma decimal in quoted field');
+
+$tab = "datum\tcas\tumysel\n2027-01-03\t07:30\tA\n";
+same("\t", Umysly_Csv::parse($tab)['delimiter'], 'detects tab');
+
+$cp1250 = iconv('UTF-8', 'Windows-1250', "datum;cas;umysel\n2027-01-03;07:30;Za farníkov a ľudí\n");
+$parsed = Umysly_Csv::parse($cp1250);
+same('Za farníkov a ľudí', $parsed['days']['2027-01-03']['masses'][0]['intention'] ?? null, 'Windows-1250 is converted');
+check('' !== $parsed['encoding_note'], 'Windows-1250 conversion is reported');
+
+$bad = Umysly_Csv::parse("datum;cas;umysel\n2027-02-30;07:30;x\n2027-01-03;99:00;y\n2027-01-03;07:30;ok\n2027-01-03;07:30;dup\n");
+same(3, $bad['error_count'], 'bad rows counted: ' . json_encode($bad['errors']));
+same(array(2, 3, 5), array_column($bad['errors'], 'row'), 'bad rows reported with row numbers');
+
+$missing = Umysly_Csv::parse("datum;cas\n2027-01-03;07:30\n");
+same(1, $missing['error_count'], 'missing required column');
+
+check(Umysly_Csv::parse('')['error_count'] > 0, 'empty file is an error');
+check(Umysly_Csv::parse("datum;cas;umysel\n")['error_count'] > 0, 'header-only file is an error');
+
+$conflict = Umysly_Csv::parse("datum;nazov_dna;cas;umysel\n2027-01-03;nedeľa;07:30;A\n2027-01-03;sobota;09:30;B\n");
+same(1, $conflict['error_count'], 'conflicting day attributes');
+
+$fill = Umysly_Csv::parse("datum;nazov_dna;typ_slavenia;cas;umysel\n2027-01-03;nedeľa;slávnosť;07:30;A\n2027-01-03;;;09:30;B\n");
+same(0, $fill['error_count'], 'later rows may leave day attributes empty');
+same('slávnosť', $fill['days']['2027-01-03']['type'], 'day attributes survive');
+
+$orphan = Umysly_Csv::parse("datum;cas;umysel\n2027-01-03;;Za farníkov\n");
+same(1, $orphan['error_count'], 'intention without time is rejected');
+
+$warn = Umysly_Csv::parse("datum;nazov_dna;typ_slavenia;cas;umysel\n2027-01-01;utorok;iný typ;07:30;A\n", array('slávnosť'));
+same(0, $warn['error_count'], 'warnings are not errors');
+same(2, count($warn['warnings']), 'unknown type and weekday mismatch warn: ' . json_encode($warn['warnings']));
+
+$unknown = Umysly_Csv::parse("datum;cas;umysel;extra\n2027-01-03;07:30;A;x\n");
+same(1, count($unknown['warnings']), 'unknown column warns');
+
+$injected = Umysly_Csv::parse("datum;cas;umysel\n2027-01-03;07:30;<script>alert(1)</script>\n");
+same('<script>alert(1)</script>', $injected['days']['2027-01-03']['masses'][0]['intention'], 'markup is kept verbatim (escaped on output)');
+
+$bom = Umysly_Csv::parse("\xEF\xBB\xBFdatum;cas;umysel\r\n2027-01-03;07:30;A\r\n");
+same(0, $bom['error_count'], 'BOM and CRLF are handled');
+
+// --- Schedule --------------------------------------------------------------
+$year = array(
+    '2027-01-03' => day('2027-01-03', 'nedeľa', '', '', array(mass('07:30', 'A'))),
+    '2027-01-04' => day('2027-01-04', 'pondelok', '', '', array()),
+    '2027-02-01' => day('2027-02-01', 'pondelok', '', '', array(mass('12:00', 'A'), mass('17:30', 'B'))),
+    '2027-03-01' => day('2027-03-01', 'pondelok', '', '', array(mass('12:00', 'A'), mass('17:30', ''))),
+    '2027-04-01' => day('2027-04-01', 'štvrtok', '', '', array()),
+    '2027-05-01' => day('2027-05-01', 'sobota', '', '', array(mass('12:00', 'A'))),
+);
+$by_month = Umysly_Schedule::by_month($year);
+same(array('2027-01', '2027-02', '2027-03', '2027-04', '2027-05'), array_keys($by_month), 'months are grouped and ordered');
+same(array('days' => 2, 'days_with_masses' => 1, 'masses' => 1, 'filled' => 1, 'missing' => 0), Umysly_Schedule::month_stats($by_month['2027-01']), 'month stats');
+check(Umysly_Schedule::is_complete(Umysly_Schedule::month_stats($by_month['2027-02'])), 'filled month is complete');
+check(! Umysly_Schedule::is_complete(Umysly_Schedule::month_stats($by_month['2027-03'])), 'month with a missing intention is incomplete');
+check(! Umysly_Schedule::is_complete(Umysly_Schedule::month_stats($by_month['2027-04'])), 'month without masses is incomplete');
+
+same(array('2027-01', '2027-02', '2027-05'), array_keys(Umysly_Schedule::public_months($by_month, '2027-01-15', false)), 'current + complete future months');
+same(array('2027-03', '2027-05'), array_keys(Umysly_Schedule::public_months($by_month, '2027-03-31', false)), 'incomplete current month is still shown');
+same(array('2027-01', '2027-02', '2027-05'), array_keys(Umysly_Schedule::public_months($by_month, '2026-12-31', false)), 'before the first month only complete months show');
+same(array(), array_keys(Umysly_Schedule::public_months($by_month, '2027-06-01', false)), 'past months are hidden');
+same(array('2027-01-03'), array_keys(Umysly_Schedule::public_months($by_month, '2027-01-15', false)['2027-01']), 'days without masses are hidden');
+same(array('2027-01-03', '2027-01-04'), array_keys(Umysly_Schedule::public_months($by_month, '2027-01-15', true)['2027-01']), 'days without masses can be kept');
+
+same('Január 2027', Umysly_Schedule::month_label('2027-01'), 'month label');
+same('Štvrtok', 'Š' . 'tvrtok', 'sanity');
+same('3.1.', Umysly_Schedule::short_date('2027-01-03'), 'short date');
+same('10 €', Umysly_Schedule::format_donation('10.00'), 'donation format whole');
+same('12,50 €', Umysly_Schedule::format_donation('12.50'), 'donation format decimals');
+same('', Umysly_Schedule::format_donation(null), 'donation format empty');
+same('nedeľa', Umysly_Schedule::day_label(array('date' => '2027-01-03', 'day_name' => '')), 'day label falls back to the weekday');
+
+// --- Import plan -----------------------------------------------------------
+$current = array(
+    '2027-01-01' => day('2027-01-01', 'piatok', '', '', array(mass('12:00', 'Stará'), mass('17:30', 'Zmazaná'))),
+    '2027-01-02' => day('2027-01-02', 'sobota', '', '', array(mass('12:00', 'Zostane'))),
+    '2028-01-01' => day('2028-01-01', 'sobota', '', '', array(mass('12:00', 'Iný rok'))),
+);
+$incoming = array(
+    '2027-01-01' => day('2027-01-01', 'prvý piatok', '', '', array(mass('12:00', 'Nová'))),
+    '2027-01-03' => day('2027-01-03', 'nedeľa', '', '', array(mass('07:30', 'Za farníkov'))),
+);
+
+$plan = Umysly_Import::plan($incoming, $current, Umysly_Import::MODE_REPLACE);
+same(array('new' => 1, 'changed' => 1, 'removed' => 1, 'unchanged' => 0), $plan['days'], 'replace: days');
+same(array('new' => 1, 'changed' => 1, 'removed' => 2, 'unchanged' => 0), $plan['masses'], 'replace: masses (other years are untouched)');
+same(2, $plan['removed_with_intention'], 'replace: removed masses with intention are counted');
+same(array(2027), $plan['years'], 'replace: years');
+
+$plan = Umysly_Import::plan($incoming, $current, Umysly_Import::MODE_MERGE);
+same(array('new' => 1, 'changed' => 1, 'removed' => 0, 'unchanged' => 0), $plan['days'], 'merge: days');
+same(0, $plan['masses']['removed'], 'merge never removes');
+
+$plan = Umysly_Import::plan($incoming, $current, Umysly_Import::MODE_ALL);
+same(2, $plan['days']['removed'], 'all: other years are removed too');
+
+$plan = Umysly_Import::plan($current, $current, Umysly_Import::MODE_REPLACE);
+same(array('new' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 4), $plan['masses'], 'identical data is unchanged');
+
+// --- db2027.csv (initial import) -------------------------------------------
+$seed_path = __DIR__ . '/../Databases/db2027.csv';
+if (is_file($seed_path)) {
+    $seed_raw = file_get_contents($seed_path);
+    $seed = Umysly_Csv::parse($seed_raw, array('slávnosť', 'sviatok', 'spomienka', 'vlastné slávenie'));
+    same(0, $seed['error_count'], 'db2027.csv parses without errors: ' . json_encode($seed['errors'], JSON_UNESCAPED_UNICODE));
+    same(array(), $seed['warnings'], 'db2027.csv has no warnings: ' . json_encode($seed['warnings'], JSON_UNESCAPED_UNICODE));
+    same(365, count($seed['days']), 'db2027.csv has 365 days');
+    $seed_masses = 0;
+    $seed_filled = 0;
+    foreach ($seed['days'] as $seed_day) {
+        $seed_masses += count($seed_day['masses']);
+        foreach ($seed_day['masses'] as $seed_mass) {
+            if ('' !== $seed_mass['intention']) {
+                $seed_filled++;
+            }
+        }
+    }
+    same(703, $seed_masses, 'db2027.csv has 703 masses');
+    same(52, $seed_filled, 'db2027.csv has 52 filled intentions');
+    same($seed_raw, Umysly_Csv::serialize($seed['days']), 'db2027.csv equals the plugin export format byte for byte');
+    same('Veľký piatok', $seed['days']['2027-03-26']['name'], 'Good Friday');
+    same('vlastné slávenie', $seed['days']['2027-03-26']['type'], 'Good Friday type');
+    same('Veľkonočná nedeľa', $seed['days']['2027-03-28']['day_name'], 'Easter Sunday');
+    same('prvý piatok', $seed['days']['2027-02-05']['day_name'], 'First Friday');
+    same('Všetci zosnulí', $seed['days']['2027-11-02']['name'], 'All Souls');
+    same(array(), $seed['days']['2027-01-04']['masses'], 'a day without masses is kept');
+    same(12, count(Umysly_Schedule::by_month($seed['days'])), 'twelve months');
+}
+
+$december_path = __DIR__ . '/../Databases/db2026-12.csv';
+if (is_file($december_path)) {
+    $december_raw = file_get_contents($december_path);
+    $december = Umysly_Csv::parse($december_raw, array('slávnosť', 'sviatok', 'spomienka', 'vlastné slávenie'));
+    same(0, $december['error_count'], 'db2026-12.csv parses without errors: ' . json_encode($december['errors'], JSON_UNESCAPED_UNICODE));
+    same(array(), $december['warnings'], 'db2026-12.csv has no warnings: ' . json_encode($december['warnings'], JSON_UNESCAPED_UNICODE));
+    same(31, count($december['days']), 'db2026-12.csv has 31 days');
+    same($december_raw, Umysly_Csv::serialize($december['days']), 'db2026-12.csv equals the plugin export format byte for byte');
+    same(array('2026-12'), array_keys(Umysly_Schedule::by_month($december['days'])), 'db2026-12.csv contains only December 2026');
+    same('Za † manžela Valentína a za † rodičov Vojtecha a Jolanu', $december['days']['2026-12-01']['masses'][1]['intention'], 'cross sign is normalised');
+    same('00:00', $december['days']['2026-12-25']['masses'][0]['time'], 'midnight Mass is on the following day');
+    $december_missing = 0;
+    foreach ($december['days'] as $december_day) {
+        foreach ($december_day['masses'] as $december_mass) {
+            if ('' === $december_mass['intention']) {
+                $december_missing++;
+            }
+        }
+    }
+    same(0, $december_missing, 'every December Mass has an intention');
+}
+
+echo "\nPassed: {$GLOBALS['passed']}, failed: {$GLOBALS['failed']}\n";
+exit($GLOBALS['failed'] > 0 ? 1 : 0);
