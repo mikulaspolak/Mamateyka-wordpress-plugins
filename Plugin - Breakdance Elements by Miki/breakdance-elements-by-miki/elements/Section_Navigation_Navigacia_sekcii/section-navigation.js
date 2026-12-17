@@ -132,19 +132,47 @@
     let highlightLocked = false;
     let idleTimer = 0;
     let maxLockTimer = 0;
+    let mobileAlignTimer = 0;
 
     function isDesktop() {
       return desktopMedia.matches;
     }
 
-    function scrollOffset() {
+    function scrollOffset(section) {
       const header = document.querySelector('.bde-section.is-sticky');
+      let offset = (header ? header.offsetHeight : 0) + bar.offsetHeight;
 
-      return (header ? header.offsetHeight : 0) + bar.offsetHeight;
+      if (!isDesktop() && section) {
+        const heading = section.querySelector('h1, h2, h3, h4, h5, h6');
+
+        if (heading) {
+          offset -= heading.getBoundingClientRect().top - section.getBoundingClientRect().top;
+        }
+      }
+
+      return offset;
     }
 
     function scrollBehavior() {
       return reducedMotion.matches ? 'instant' : 'smooth';
+    }
+
+    function scrollToMobileSection(section, behavior) {
+      const top = section.getBoundingClientRect().top + window.scrollY - scrollOffset(section);
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const needsScrollRoom = top > maxScroll;
+
+      if (needsScrollRoom) {
+        const main = section.closest('main');
+
+        if (main) {
+          const paddingBottom = parseFloat(window.getComputedStyle(main).paddingBottom) || 0;
+
+          main.style.paddingBottom = paddingBottom + top - maxScroll + 'px';
+        }
+      }
+
+      window.scrollTo({ top: top, behavior: needsScrollRoom ? 'instant' : behavior });
     }
 
     function navOverflows() {
@@ -225,17 +253,41 @@
 
       setActiveIndex(index, true);
 
-      const top = sections[index].getBoundingClientRect().top + window.scrollY - scrollOffset();
+      const section = sections[index];
 
-      window.scrollTo({
-        top: top,
-        behavior: 'smooth',
-      });
+      scrollToMobileSection(section, 'smooth');
 
       // The menu keeps its horizontal position until the smooth page scroll is over.
       setTimeout(() => {
         isPreventingNavScroll = false;
       }, CLICK_LOCK_MS);
+
+      window.clearTimeout(mobileAlignTimer);
+      mobileAlignTimer = window.setTimeout(() => {
+        scrollToMobileSection(section, 'instant');
+      }, HIGHLIGHT_MAX_LOCK_MS);
+    }
+
+    function alignInitialHash() {
+      if (isDesktop() || !window.location.hash) {
+        return;
+      }
+
+      let sectionId;
+
+      try {
+        sectionId = decodeURIComponent(window.location.hash.slice(1));
+      } catch (e) {
+        return;
+      }
+
+      const section = sections.find((item) => item.id === sectionId);
+
+      if (!section) {
+        return;
+      }
+
+      scrollToMobileSection(section, 'instant');
     }
 
     // While the page scrolls to the clicked section the highlight stays on it instead of running through the others.
@@ -260,7 +312,7 @@
      */
     function goDesktop(index) {
       const section = sections[index];
-      const offset = scrollOffset();
+      const offset = scrollOffset(section);
       const top = section.getBoundingClientRect().top + window.scrollY - offset;
 
       lockHighlight();
@@ -411,8 +463,15 @@
 
     window.addEventListener('load', refresh);
 
+    if (document.readyState === 'complete') {
+      alignInitialHash();
+    } else {
+      window.addEventListener('load', alignInitialHash, { once: true });
+    }
+
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(refresh);
+      document.fonts.ready.then(alignInitialHash);
     }
 
     bar.classList.add('is-ready');
