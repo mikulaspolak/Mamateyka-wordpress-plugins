@@ -1,14 +1,12 @@
 (function () {
   const PREFIX = 'sekcia-';
   // Constants copied 1:1 from the original "Navigation mobile bar" script (used below 1024 px).
-  const CLICK_OFFSET = 25;
   const ACTIVE_VIEWPORT_RATIO = 0.25;
   const MOBILE_MAX_WIDTH = 767;
   const CLICK_LOCK_MS = 1000;
   // Same breakpoint as the site header menu: hamburger below 1024 px, full menu (71 px high header) from 1024 px.
   const DESKTOP_QUERY = '(min-width: 1024px)';
   const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-  const DESKTOP_HEADER_HEIGHT = 71;
   const TOP_BUTTON_SCROLL = 300;
   const HIGHLIGHT_IDLE_MS = 150;
   const HIGHLIGHT_MAX_LOCK_MS = 2500;
@@ -139,6 +137,12 @@
       return desktopMedia.matches;
     }
 
+    function scrollOffset() {
+      const header = document.querySelector('.bde-section.is-sticky');
+
+      return (header ? header.offsetHeight : 0) + bar.offsetHeight;
+    }
+
     function scrollBehavior() {
       return reducedMotion.matches ? 'instant' : 'smooth';
     }
@@ -221,7 +225,7 @@
 
       setActiveIndex(index, true);
 
-      const top = sections[index].getBoundingClientRect().top + window.scrollY - CLICK_OFFSET;
+      const top = sections[index].getBoundingClientRect().top + window.scrollY - scrollOffset();
 
       window.scrollTo({
         top: top,
@@ -256,7 +260,7 @@
      */
     function goDesktop(index) {
       const section = sections[index];
-      const offset = DESKTOP_HEADER_HEIGHT + bar.offsetHeight;
+      const offset = scrollOffset();
       const top = section.getBoundingClientRect().top + window.scrollY - offset;
 
       lockHighlight();
