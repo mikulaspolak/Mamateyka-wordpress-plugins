@@ -27,17 +27,30 @@
     var searchStatus = widget.querySelector(
       "[data-umysly-intentions-search-status]",
     );
+    var previousButton = widget.querySelector(
+      "[data-umysly-intentions-show-previous]",
+    );
+    var previousDays = null;
     var currentHeading = widget.querySelector(
       "[data-umysly-intentions-current-heading]",
     );
     var selectedMonth = null;
     var searchAnnouncementTimer = null;
     var dayRecords = [];
+    var previousExpanded = false;
 
     // Re-reads the markup; the frontend admin replaces month sections after each change.
     function collectDays() {
       panels = widget.querySelectorAll("[data-umysly-intentions-panel]");
       days = widget.querySelectorAll(".umysly-intentions__day[data-date]");
+      previousButton = widget.querySelector(
+        "[data-umysly-intentions-show-previous]",
+      );
+      previousDays = previousButton
+        ? document.getElementById(
+            previousButton.getAttribute("aria-controls"),
+          )
+        : null;
       dayRecords = Array.prototype.map.call(days, function (day) {
         var intentions = day.querySelectorAll(".umysly-intentions__text");
         return {
@@ -339,6 +352,8 @@
       if (searchReset) {
         searchReset.hidden = !isActive;
       }
+
+      syncPreviousDays(isActive);
       if (searchNoResults) {
         searchNoResults.hidden = !isActive || matchedDays > 0;
         searchNoResults.textContent = isActive
@@ -362,6 +377,82 @@
           }, 300);
         }
       }
+    }
+
+    function syncPreviousDays(isSearching) {
+      if (!previousDays) {
+        return;
+      }
+
+      previousDays.hidden = !isSearching && !previousExpanded;
+      if (!isSearching && previousExpanded) {
+        previousDays.classList.add("is-revealed");
+      }
+    }
+
+    function expandPreviousDays() {
+      if (!previousButton || !previousDays) {
+        return;
+      }
+
+      previousExpanded = true;
+      previousDays.hidden = false;
+      previousDays.classList.remove("is-revealed");
+      void previousDays.offsetWidth;
+      previousDays.classList.add("is-revealed");
+      previousButton.setAttribute("aria-expanded", "true");
+      previousButton.hidden = true;
+
+      var today = previousButton
+        .closest("[data-umysly-intentions-panel]")
+        .querySelector(".umysly-intentions__day.is-today");
+      if (today) {
+        today.setAttribute("tabindex", "-1");
+        today.focus({ preventScroll: true });
+        scrollToToday(today);
+      }
+    }
+
+    function scrollToToday(today) {
+      var startY = window.scrollY;
+      var todayTop = today.getBoundingClientRect().top + startY;
+      var targetY = Math.max(
+        0,
+        Math.min(
+          todayTop - Math.min(80, window.innerHeight * 0.1),
+          document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      );
+      var distance = targetY - startY;
+
+      if (distance <= 0) {
+        return;
+      }
+
+      if (
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        window.scrollTo(0, targetY);
+        return;
+      }
+
+      var startTime = null;
+      var duration = 850;
+
+      function step(timestamp) {
+        if (startTime === null) {
+          startTime = timestamp;
+        }
+        var progress = Math.min((timestamp - startTime) / duration, 1);
+        var easedProgress = 1 - Math.pow(1 - progress, 3);
+        window.scrollTo(0, startY + distance * easedProgress);
+        if (progress < 1) {
+          window.requestAnimationFrame(step);
+        }
+      }
+
+      window.requestAnimationFrame(step);
     }
 
     function clearSearch() {
@@ -530,6 +621,9 @@
     }
     if (searchReset) {
       searchReset.addEventListener("click", clearSearch);
+    }
+    if (previousButton) {
+      previousButton.addEventListener("click", expandPreviousDays);
     }
 
     var todayMonth = updateTodayHighlight();

@@ -167,6 +167,64 @@
   display: none;
 }
 
+.umysly-intentions__show-previous {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin: 0 auto 0.85rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #d5e8f1;
+  border-radius: 999px;
+  background: #eaf3f7;
+  color: #36576c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgb(29 38 48 / 7%);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.umysly-intentions__show-previous:hover {
+  border-color: #b8d3df;
+  background: #e1eef3;
+  box-shadow: 0 3px 10px rgb(29 38 48 / 10%);
+  transform: translateY(-1px);
+}
+
+.umysly-intentions__show-previous:active {
+  background: #d8e9f0;
+  box-shadow: 0 1px 4px rgb(29 38 48 / 8%);
+  transform: translateY(0);
+}
+
+.umysly-intentions__show-previous:focus-visible {
+  outline: 2px solid #537891;
+  outline-offset: 2px;
+}
+
+.umysly-intentions__previous-days.is-revealed {
+  animation: umysly-previous-days-reveal 320ms ease-out both;
+}
+
+@keyframes umysly-previous-days-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .umysly-intentions__day {
   position: relative;
   display: grid;
@@ -421,6 +479,8 @@
 
 .umysly-intentions__search-reset[hidden],
 .umysly-intentions__search-no-results[hidden],
+.umysly-intentions__show-previous[hidden],
+.umysly-intentions__previous-days[hidden],
 .umysly-intentions__day[hidden],
 .umysly-intentions__month-results-heading[hidden],
 .umysly-intentions__month-heading[hidden] {
@@ -513,5 +573,16 @@
 @media (prefers-reduced-motion: reduce) {
   .umysly-intentions__day {
     transition: none;
+  }
+
+  .umysly-intentions__show-previous,
+  .umysly-intentions__show-previous:hover,
+  .umysly-intentions__show-previous:active {
+    transition: none;
+    transform: none;
+  }
+
+  .umysly-intentions__previous-days.is-revealed {
+    animation: none;
   }
 }

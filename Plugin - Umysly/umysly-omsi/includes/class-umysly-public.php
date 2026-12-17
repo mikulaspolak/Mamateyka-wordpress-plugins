@@ -37,6 +37,10 @@ class Umysly_Public
 
         wp_enqueue_script('umysly-public');
 
-        return Umysly_Renderer::widget($months, array('mode' => 'public', 'today' => $today));
+        return Umysly_Renderer::widget($months, array(
+            'mode' => 'public',
+            'today' => $today,
+            'show_previous_days' => Umysly_Settings::show_previous_days(),
+        ));
     }
 }

@@ -17,7 +17,7 @@ class Umysly_Renderer
 {
     /**
      * @param array<string, array<string, array>> $months Months (YYYY-MM) => days keyed by date.
-     * @param array{mode?:string,today:string} $args mode is "public" (default) or "admin".
+     * @param array{mode?:string,today:string,show_previous_days?:bool} $args mode is "public" (default) or "admin".
      * @return string
      */
     public static function widget(array $months, array $args)
@@ -67,25 +67,61 @@ class Umysly_Renderer
      *
      * @param string $month YYYY-MM
      * @param array<string, array> $days
-     * @param array{mode?:string,today:string} $args
+     * @param array{mode?:string,today:string,show_previous_days?:bool} $args
      * @param bool $active
      * @return string
      */
     public static function month_panel($month, array $days, array $args, $active)
     {
         $label = Umysly_Schedule::month_label($month);
+        $admin = self::is_admin_mode($args);
+        $current_month = substr($args['today'], 0, 7);
+        $show_previous_days = ! isset($args['show_previous_days']) || ! empty($args['show_previous_days']);
+        $show_previous_button = ! $admin
+            && $month === $current_month
+            && $show_previous_days;
+        $previous_id = wp_unique_id('umysly-intentions-previous-');
+        $previous_open = false;
         $output = '<section class="umysly-intentions__month' . ($active ? ' is-active' : '') . '"'
             . ' data-umysly-intentions-panel="' . esc_attr($month) . '" aria-label="' . esc_attr($label) . '"'
             . ($active ? '' : ' hidden') . '>'
             . '<h2 class="umysly-intentions__month-results-heading" data-umysly-intentions-month-heading hidden>'
             . esc_html($label) . '</h2>';
 
-        if (self::is_admin_mode($args)) {
+        if ($admin) {
             $output .= self::month_status($month, $days, $args['today']);
         }
 
         foreach ($days as $day) {
+            if (! $admin && $month === $current_month && ! $show_previous_days && $day['date'] < $args['today']) {
+                continue;
+            }
+
+            if ($show_previous_button && $day['date'] < $args['today']) {
+                if (! $previous_open) {
+                    $output .= '<div id="' . esc_attr($previous_id) . '" class="umysly-intentions__previous-days"'
+                        . ' data-umysly-intentions-previous-days hidden>';
+                    $previous_open = true;
+                }
+                $output .= self::day($day, $args);
+                continue;
+            }
+
+            if ($show_previous_button && $day['date'] === $args['today']) {
+                if ($previous_open) {
+                    $output .= '</div>';
+                    $previous_open = false;
+                    $output .= '<button type="button" class="umysly-intentions__show-previous"'
+                        . ' data-umysly-intentions-show-previous'
+                        . ' aria-expanded="false" aria-controls="' . esc_attr($previous_id) . '">'
+                        . 'Zobraziť predchádzajúce</button>';
+                }
+            }
             $output .= self::day($day, $args);
+        }
+
+        if ($previous_open) {
+            $output .= '</div>';
         }
 
         return $output . '</section>';

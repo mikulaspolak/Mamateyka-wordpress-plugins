@@ -23,6 +23,7 @@ class Umysly_Settings
     {
         return array(
             'retention_days' => 30,
+            'show_previous_days' => true,
         );
     }
 
@@ -45,6 +46,14 @@ class Umysly_Settings
     }
 
     /**
+     * @return bool
+     */
+    public static function show_previous_days()
+    {
+        return ! empty(self::get()['show_previous_days']);
+    }
+
+    /**
      * @param array<string, mixed> $input Raw form values.
      * @return array<string, mixed> Sanitised settings that were saved.
      */
@@ -52,6 +61,7 @@ class Umysly_Settings
     {
         $settings = array(
             'retention_days' => max(7, min(365, (int) ($input['retention_days'] ?? 30))),
+            'show_previous_days' => ! empty($input['show_previous_days']),
         );
 
         update_option(self::OPTION, $settings, false);

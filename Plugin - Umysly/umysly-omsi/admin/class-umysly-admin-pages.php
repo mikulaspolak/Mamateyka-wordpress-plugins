@@ -347,6 +347,12 @@ class Umysly_Admin_Pages
             . '<input id="umysly-retention" name="retention_days" type="number" min="7" max="365" value="' . (int) $settings['retention_days'] . '">'
             . '<p class="description">Platí pre automatické zálohy. Ručné zálohy ostávajú.</p></td></tr>';
 
+        echo '<tr><th scope="row">Verejný výpis</th><td>'
+            . '<label for="umysly-show-previous-days">'
+            . '<input id="umysly-show-previous-days" name="show_previous_days" type="checkbox" value="1"'
+            . checked($settings['show_previous_days'], true, false) . '> Zobraziť tlačidlo predchádzajúcich dní</label>'
+            . '<p class="description">Ak je vypnuté, predchádzajúce dni sa vo verejnom výpise vôbec nezobrazia.</p></td></tr>';
+
         echo '</tbody></table><p><button type="submit" class="button button-primary">Uložiť nastavenia</button></p></form>';
     }
 
