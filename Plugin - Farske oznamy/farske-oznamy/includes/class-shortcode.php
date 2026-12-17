@@ -45,6 +45,7 @@ class Oznamy_Shortcode
     const MAX_ARCHIVE_LIMIT = 999;
     const FUTURE_MISS_CACHE_TTL = 300;
     const VERSION_STATES_OPTION = 'oznamy_version_states';
+    const PDF_PREVIEW_CACHE_FORMAT_VERSION = 2;
 
     /**
      * [farske_oznamy] shortcode – renders the latest document with announcement panels.
@@ -3193,7 +3194,15 @@ class Oznamy_Shortcode
 
         $cached_images = array();
         foreach ($images as $image) {
-            $cached = self::ensure_image_cached($image['id'], $image['name'], $subfolder['id'], $client, '', self::$monitor_images, $image['mimeType']);
+            $cached = self::ensure_image_cached(
+                $image['id'],
+                $image['name'],
+                $subfolder['id'],
+                $client,
+                $image['modifiedTime'],
+                self::$monitor_images,
+                $image['mimeType']
+            );
             if (! is_wp_error($cached)) {
                 $cached['name'] = $image['name'];
                 $cached_images[] = $cached;
@@ -3400,15 +3409,24 @@ class Oznamy_Shortcode
         $dir          = self::get_image_cache_dir($subfolder_id);
         $preview_file = '';
         foreach (array('jpg', 'png') as $ext) {
-            $candidate = self::versioned_image_filename($stem . '-pdf.' . $ext, $file_id, $modified_time);
-            if (file_exists($dir . '/' . $candidate) && filesize($dir . '/' . $candidate) > 0) {
-                $preview_file = $candidate;
-                break;
+            $candidate = self::pdf_preview_filename($stem, $file_id, $modified_time, $ext);
+            $path      = $dir . '/' . $candidate;
+            if (file_exists($path)) {
+                if (filesize($path) > 0 && Oznamy_GDrive_Client::is_pdf_preview_sufficient($path)) {
+                    $preview_file = $candidate;
+                    break;
+                }
+                if (! @unlink($path)) {
+                    return new WP_Error(
+                        'oznamy_pdf_preview_cache_remove_failed',
+                        'Nepodarilo sa odstrániť nečitateľný náhľad PDF.'
+                    );
+                }
             }
         }
 
         if ('' === $preview_file) {
-            $jpg_name = self::versioned_image_filename($stem . '-pdf.jpg', $file_id, $modified_time);
+            $jpg_name = self::pdf_preview_filename($stem, $file_id, $modified_time, 'jpg');
             $jpg_path = $dir . '/' . $jpg_name;
             $result   = $client->fetch_pdf_preview_to_file($file_id, $jpg_path);
             if (is_wp_error($result)) {
@@ -3418,7 +3436,7 @@ class Oznamy_Shortcode
             $preview_file = $jpg_name;
             $info         = @getimagesize($jpg_path);
             if ($info && IMAGETYPE_PNG === $info[2]) {
-                $png_name = self::versioned_image_filename($stem . '-pdf.png', $file_id, $modified_time);
+                $png_name = self::pdf_preview_filename($stem, $file_id, $modified_time, 'png');
                 if (@rename($jpg_path, $dir . '/' . $png_name)) {
                     $preview_file = $png_name;
                 }
@@ -3448,6 +3466,15 @@ class Oznamy_Shortcode
             'pdf_file'     => $pdf_file,
             'pages'        => $pages,
         );
+    }
+
+    /**
+     * Build a format-versioned PDF preview filename.
+     */
+    private static function pdf_preview_filename($stem, $file_id, $modified_time, $extension)
+    {
+        $base = $stem . '-pdf-v' . self::PDF_PREVIEW_CACHE_FORMAT_VERSION . '.' . $extension;
+        return self::versioned_image_filename($base, $file_id, $modified_time);
     }
 
     /**

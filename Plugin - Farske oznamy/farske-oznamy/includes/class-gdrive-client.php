@@ -887,6 +887,22 @@ class Oznamy_GDrive_Client
     }
 
     /**
+     * Accept every valid PDF preview image, including small thumbnails.
+     *
+     * @param string $path Local image path.
+     * @return bool
+     */
+    public static function is_pdf_preview_sufficient($path)
+    {
+        $info = @getimagesize($path);
+        if (! is_array($info) || empty($info[0]) || empty($info[1])) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * Download the first-page preview of a PDF that Google Drive renders itself.
      *
      * @return true|WP_Error
@@ -925,7 +941,7 @@ class Oznamy_GDrive_Client
             return new WP_Error('oznamy_mkdir_failed', 'Nepodarilo sa vytvoriť priečinok medzipamäte pre obrázky.');
         }
 
-        // Ak Google väčší rozmer neponúkne, použije sa pôvodný (malý) náhľad radšej než žiadny.
+        // Ak Google väčší rozmer neponúkne, fallback sa použije len ak je stále čitateľný.
         $urls    = array(self::resize_thumbnail_url($thumbnail_link, self::PDF_PREVIEW_SIZE), $thumbnail_link);
         $message = '';
         foreach (array_unique($urls) as $url) {
@@ -945,6 +961,8 @@ class Oznamy_GDrive_Client
                 $message = 'HTTP ' . (int) wp_remote_retrieve_response_code($response);
             } elseif (! @getimagesize($destination_path)) {
                 $message = 'odpoveď nie je obrázok';
+            } elseif (! self::is_pdf_preview_sufficient($destination_path)) {
+                $message = 'náhľad je príliš malý';
             } else {
                 return true;
             }
