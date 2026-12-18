@@ -1248,17 +1248,17 @@
     return MONTH_NAMES[+part[1] - 1] + " " + part[0];
   }
 
-  function monthFilename(month) {
+  function monthFilename(month, prefix) {
     var part = month.split("-");
     return (
-      "Umysly_" + MONTH_NAMES[+part[1] - 1].toLowerCase() + "_" + part[0] + ".pdf"
+      prefix + MONTH_NAMES[+part[1] - 1].toLowerCase() + "_" + part[0] + ".pdf"
     );
   }
 
-  // Asks the server for the PDF of one month (YYYY-MM) and saves it on the user's computer.
-  function downloadMonth(month) {
+  // Asks the server for a PDF of one month (YYYY-MM) and saves it on the user's computer.
+  function downloadMonth(action, month, prefix) {
     var body = new FormData();
-    body.append("action", "umysly_admin_print");
+    body.append("action", action);
     body.append("nonce", root.getAttribute("data-nonce"));
     body.append("page_id", root.getAttribute("data-page-id"));
     body.append("month", month);
@@ -1274,7 +1274,7 @@
           return response.blob().then(function (blob) {
             var link = el("a", {
               href: URL.createObjectURL(blob),
-              download: monthFilename(month),
+              download: monthFilename(month, prefix),
             });
             document.body.appendChild(link);
             link.click();
@@ -1311,27 +1311,36 @@
       });
   }
 
-  // Section "Tlač": the whole chosen month is printed on three pages.
-  var printForm = root.querySelector("[data-umysly-print-form]");
-  if (printForm) {
-    var printSubmit = printForm.querySelector('button[type="submit"]');
-    var printError = printForm.querySelector("[data-umysly-print-error]");
-
-    printForm.addEventListener("submit", function (event) {
-      event.preventDefault();
-      if (busy) {
+  // Section "Tlač": each form downloads the PDF of one chosen month.
+  var printSection = root.querySelector('[data-umysly-section="tlac"]');
+  if (printSection) {
+    printSection.addEventListener("submit", function (event) {
+      var printForm = event.target.closest("[data-umysly-print-form]");
+      if (!printForm) {
         return;
       }
+      event.preventDefault();
+
+      var printSubmit = printForm.querySelector('button[type="submit"]');
+      var printError = printForm.querySelector("[data-umysly-print-error]");
+      if (busy || !printSubmit) {
+        return;
+      }
+      var submitLabel = printSubmit.textContent;
       busy = true;
       printSubmit.disabled = true;
       printSubmit.textContent = "Pripravujem…";
       printError.hidden = true;
 
       var month = printForm.elements.month.value;
-      downloadMonth(month).then(function (result) {
+      downloadMonth(
+        printForm.getAttribute("data-action"),
+        month,
+        printForm.getAttribute("data-file-prefix"),
+      ).then(function (result) {
         busy = false;
         printSubmit.disabled = false;
-        printSubmit.textContent = "Stiahnuť PDF";
+        printSubmit.textContent = submitLabel;
         if (result.success) {
           showToast("PDF mesiaca " + monthLabel(month) + " bolo stiahnuté.", false);
         } else {
@@ -1347,6 +1356,8 @@
   var generalSection = root.querySelector('[data-umysly-section="vseobecne"]');
   var generalFilter = "pending";
   var generalQuery = "";
+  var GENERAL_PAGE = 50;
+  var generalLimit = GENERAL_PAGE;
 
   function foldText(value) {
     return String(value || "")
@@ -1355,12 +1366,14 @@
       .toLowerCase();
   }
 
+  // The first generalLimit matching intentions are shown; a button reveals 50 more.
   function applyGeneralFilter() {
     if (!generalSection) {
       return;
     }
 
     var query = foldText(generalQuery).trim();
+    var matching = 0;
     var shown = 0;
     Array.prototype.forEach.call(
       generalSection.querySelectorAll("[data-umysly-general-item]"),
@@ -1375,13 +1388,28 @@
             item.getAttribute("data-served-by"),
           ].join(" "),
         );
-        var visible = matchesFilter && (!query || haystack.indexOf(query) !== -1);
+        var matches = matchesFilter && (!query || haystack.indexOf(query) !== -1);
+        if (matches) {
+          matching += 1;
+        }
+        var visible = matches && matching <= generalLimit;
         item.hidden = !visible;
         if (visible) {
           shown += 1;
         }
       },
     );
+
+    var more = generalSection.querySelector("[data-umysly-general-more]");
+    if (more) {
+      more.hidden = matching <= generalLimit;
+      more.textContent =
+        "Načítať ďalších " +
+        Math.min(GENERAL_PAGE, matching - generalLimit) +
+        " (zostáva " +
+        (matching - generalLimit) +
+        ")";
+    }
 
     Array.prototype.forEach.call(
       generalSection.querySelectorAll('[data-umysly-action="general-filter"]'),
@@ -1424,6 +1452,9 @@
     }
 
     generalSection.innerHTML = data.general_html;
+    if (data.print_html && printSection) {
+      printSection.innerHTML = data.print_html;
+    }
     var search = generalSection.querySelector("[data-umysly-general-search]");
     if (search) {
       search.value = generalQuery;
@@ -1448,6 +1479,7 @@
     generalSection.addEventListener("input", function (event) {
       if (event.target.hasAttribute("data-umysly-general-search")) {
         generalQuery = event.target.value;
+        generalLimit = GENERAL_PAGE;
         applyGeneralFilter();
       }
     });
@@ -1918,6 +1950,10 @@
       openUnserveDialog(generalItem);
     } else if (action === "general-filter") {
       generalFilter = button.getAttribute("data-filter");
+      generalLimit = GENERAL_PAGE;
+      applyGeneralFilter();
+    } else if (action === "general-more") {
+      generalLimit += GENERAL_PAGE;
       applyGeneralFilter();
     }
   });

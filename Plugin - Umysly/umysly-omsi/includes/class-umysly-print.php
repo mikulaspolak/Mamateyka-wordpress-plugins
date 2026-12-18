@@ -106,7 +106,15 @@ class Umysly_Print
      */
     public static function content_disposition($month)
     {
-        $name = self::filename($month);
+        return self::disposition(self::filename($month));
+    }
+
+    /**
+     * @param string $name File name, e.g. "Umysly_január_2027.pdf".
+     * @return string Content-Disposition value with an ASCII fallback and the exact UTF-8 name.
+     */
+    public static function disposition($name)
+    {
         $ascii = preg_replace('/[^A-Za-z0-9_.-]/', '', strtr($name, array(
             'á' => 'a', 'ä' => 'a', 'é' => 'e', 'í' => 'i', 'ú' => 'u', 'ô' => 'o', 'ó' => 'o', 'ý' => 'y',
         )));
@@ -504,7 +512,7 @@ class Umysly_Print
      * @param float $width
      * @return string[]
      */
-    private static function wrap(Umysly_Pdf $pdf, $font, $size, $text, $width)
+    public static function wrap(Umysly_Pdf $pdf, $font, $size, $text, $width)
     {
         $lines = array();
         $paragraphs = preg_split('/\R/u', trim($text));

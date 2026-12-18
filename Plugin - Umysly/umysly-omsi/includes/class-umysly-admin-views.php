@@ -148,26 +148,64 @@ class Umysly_Admin_Views
     }
 
     /**
-     * The monthly PDF: the settings that used to open from the print button of the calendar.
+     * The printable PDFs: the monthly Mass schedule and the archive list of celebrated general intentions.
      *
-     * @param array{months:string[],default:string} $print
+     * @param array{months:string[],default:string} $print Months of the calendar.
+     * @param array{months:string[],default:string} $general Months with celebrated general intentions.
      * @return string
      */
-    public static function print_section(array $print)
+    public static function print_section(array $print, array $general)
     {
-        $output = self::header('Tlač', 'Mesačný rozpis omší na vytlačenie.')
-            . '<form class="umysly-app__card umysly-print-form" data-umysly-print-form>'
-            . '<div class="umysly-admin__field">'
-            . '<label for="umysly-print-month">Mesiac</label>'
-            . '<select id="umysly-print-month" name="month">';
+        return self::header('Tlač', 'PDF na vytlačenie alebo archiváciu.')
+            . self::print_form(
+                'umysly_admin_print',
+                'Umysly_',
+                'Rozpis omší',
+                'Stiahne sa jedno PDF vo formáte A4 rozdelené na tri strany.',
+                $print,
+                'umysly-print-month'
+            )
+            . self::print_form(
+                'umysly_admin_print_general',
+                'Umysly_vseobecne_',
+                'Odslúžené všeobecné úmysly',
+                'Zoznam úmyslov odslúžených v mesiaci (dátum, úmysel, milodar, kňaz) so súčtami. Vhodné na archiváciu.',
+                $general,
+                'umysly-print-general-month',
+                'Zatiaľ nie sú žiadne odslúžené všeobecné úmysly.'
+            );
+    }
 
-        foreach ($print['months'] as $month) {
-            $output .= '<option value="' . esc_attr($month) . '"' . selected($month, $print['default'], false) . '>'
+    /**
+     * @param string $action AJAX action that creates the PDF.
+     * @param string $prefix File name prefix, for the download.
+     * @param string $title
+     * @param string $hint
+     * @param array{months:string[],default:string} $months
+     * @param string $field_id
+     * @param string $empty Shown instead of the form when there is no month.
+     * @return string
+     */
+    private static function print_form($action, $prefix, $title, $hint, array $months, $field_id, $empty = '')
+    {
+        $output = '<form class="umysly-app__card umysly-print-form" data-umysly-print-form'
+            . ' data-action="' . esc_attr($action) . '" data-file-prefix="' . esc_attr($prefix) . '">'
+            . '<h3>' . esc_html($title) . '</h3>';
+
+        if (empty($months['months'])) {
+            return $output . '<p class="umysly-app__empty">' . esc_html($empty) . '</p></form>';
+        }
+
+        $output .= '<div class="umysly-admin__field">'
+            . '<label for="' . esc_attr($field_id) . '">Mesiac</label>'
+            . '<select id="' . esc_attr($field_id) . '" name="month">';
+        foreach ($months['months'] as $month) {
+            $output .= '<option value="' . esc_attr($month) . '"' . selected($month, $months['default'], false) . '>'
                 . esc_html(Umysly_Schedule::month_label($month)) . '</option>';
         }
 
         return $output . '</select>'
-            . '<small class="umysly-admin__hint">Stiahne sa jedno PDF vo formáte A4 rozdelené na tri strany.</small>'
+            . '<small class="umysly-admin__hint">' . esc_html($hint) . '</small>'
             . '</div>'
             . '<p class="umysly-admin__form-error" role="alert" data-umysly-print-error hidden></p>'
             . '<div class="umysly-app__actions">'
@@ -210,6 +248,7 @@ class Umysly_Admin_Views
             $output .= self::general_item($item);
         }
         $output .= '</ul>'
+            . '<button type="button" class="umysly-admin__button umysly-general__more" data-umysly-action="general-more" data-umysly-general-more hidden></button>'
             . '<p class="umysly-general__empty" data-umysly-general-empty role="status" hidden></p>'
             . '</div>';
 

@@ -18,6 +18,9 @@ class Umysly_Snapshots
     const KIND_MANUAL = 'manual';
     const KIND_PRE_IMPORT = 'pre_import';
     const KIND_PRE_RESTORE = 'pre_restore';
+    const SCOPE_ALL = 'all';
+    const SCOPE_CALENDAR = 'calendar';
+    const SCOPE_GENERAL = 'general';
     const LAST_DAILY_OPTION = 'umysly_last_daily_snapshot';
 
     /**
@@ -177,38 +180,54 @@ class Umysly_Snapshots
     }
 
     /**
-     * Replace the whole database with a snapshot. A safety snapshot of the current state is taken first.
+     * Replace the calendar and / or the general intentions with a snapshot. A safety snapshot of the current
+     * state is taken first.
      *
      * @param int $id
+     * @param string $scope all, calendar or general
      * @return array{days:int,masses:int}|WP_Error
      */
-    public static function restore($id)
+    public static function restore($id, $scope = self::SCOPE_ALL)
     {
         $snapshot = self::get($id);
         $csv = self::get_csv($id);
         if (null === $snapshot || null === $csv) {
             return new WP_Error('missing', 'Záloha sa nenašla alebo ju nemožno prečítať.');
         }
+        if (! in_array($scope, array(self::SCOPE_ALL, self::SCOPE_CALENDAR, self::SCOPE_GENERAL), true)) {
+            return new WP_Error('invalid', 'Neplatná voľba obnovy.');
+        }
 
-        $parsed = Umysly_Csv::parse($csv, true);
-        if ($parsed['error_count'] > 0 || empty($parsed['days'])) {
-            return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej obsah je neplatný.');
+        $parsed = null;
+        if (self::SCOPE_GENERAL !== $scope) {
+            $parsed = Umysly_Csv::parse($csv, true);
+            if ($parsed['error_count'] > 0 || empty($parsed['days'])) {
+                return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej obsah je neplatný.');
+            }
         }
 
         // Snapshots made before general intentions were backed up leave the current ones untouched.
         $general = null;
-        $general_csv = self::get_general_csv($id);
-        if (null !== $general_csv) {
-            $general = Umysly_General_Csv::parse($general_csv, wp_date('Y-m-d'));
-            if ($general['error_count'] > 0) {
-                return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej všeobecné úmysly sú neplatné.');
+        if (self::SCOPE_CALENDAR !== $scope) {
+            $general_csv = self::get_general_csv($id);
+            if (null === $general_csv && self::SCOPE_GENERAL === $scope) {
+                return new WP_Error('invalid', 'Táto záloha neobsahuje všeobecné úmysly.');
+            }
+            if (null !== $general_csv) {
+                $general = Umysly_General_Csv::parse($general_csv, wp_date('Y-m-d'));
+                if ($general['error_count'] > 0) {
+                    return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej všeobecné úmysly sú neplatné.');
+                }
             }
         }
 
         self::create(self::KIND_PRE_RESTORE, sprintf('Pred obnovením zálohy č. %d', $id));
 
         Umysly_DB::begin();
-        $result = Umysly_DB::apply_import($parsed['days'], Umysly_Import::MODE_ALL);
+        $result = true;
+        if (null !== $parsed) {
+            $result = Umysly_DB::apply_import($parsed['days'], Umysly_Import::MODE_ALL);
+        }
         if (! is_wp_error($result) && null !== $general) {
             $result = Umysly_General::import($general['items'], true);
         }

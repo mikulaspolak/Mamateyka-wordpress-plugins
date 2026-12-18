@@ -36,6 +36,7 @@ $requiredEntries = @(
     'includes/class-umysly-public.php',
     'includes/class-umysly-pdf.php',
     'includes/class-umysly-print.php',
+    'includes/class-umysly-print-general.php',
     'includes/class-umysly-general.php',
     'includes/class-umysly-general-csv.php',
     'includes/class-umysly-stats.php',

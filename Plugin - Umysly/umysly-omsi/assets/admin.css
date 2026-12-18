@@ -340,6 +340,12 @@ html.umysly-app-open body {
   margin-top: 1rem;
 }
 
+.umysly-print-form h3 {
+  margin: 0 0 0.75rem;
+  color: #123653;
+  font-size: 1.1rem;
+}
+
 .umysly-print-form .umysly-admin__button {
   min-height: 44px;
   padding-right: 1.3rem;
@@ -522,6 +528,19 @@ html.umysly-app-open body {
 }
 
 .umysly-general__empty[hidden] {
+  display: none;
+}
+
+.umysly-admin .umysly-general__more {
+  display: block;
+  min-height: 44px;
+  margin: 1rem auto;
+  padding-right: 1.4rem;
+  padding-left: 1.4rem;
+  border-radius: 24px;
+}
+
+.umysly-admin .umysly-general__more[hidden] {
   display: none;
 }
 

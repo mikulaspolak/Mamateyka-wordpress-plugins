@@ -61,8 +61,6 @@ class Umysly_Admin_Frontend
             return self::notice('Databáza je zatiaľ prázdna. Importujte súbor CSV v administrácii WordPressu (Úmysly omší → Import / Export).');
         }
 
-        $print = Umysly_Print::month_range(array_keys($all_days), $today);
-
         $app = Umysly_Admin_Views::app(array(
             'kalendar' => Umysly_Admin_Views::header('Kalendár omší') . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today)),
             'vseobecne' => self::general_html(),
@@ -70,7 +68,7 @@ class Umysly_Admin_Frontend
                 Umysly_Stats::build($all_days, Umysly_General::all(), $today),
                 UMYSLY_PLUGIN_URL . 'assets/vendor/chart.umd.js?ver=4.4.7'
             ),
-            'tlac' => Umysly_Admin_Views::print_section($print),
+            'tlac' => self::print_html($all_days, $today),
         ), self::badges());
 
         $output = '<div class="umysly-admin" data-umysly-admin'
@@ -213,7 +211,7 @@ class Umysly_Admin_Frontend
      */
     public static function register_ajax()
     {
-        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'save_general', 'delete_general', 'serve_general', 'unserve_general') as $operation) {
+        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'print_general', 'save_general', 'delete_general', 'serve_general', 'unserve_general') as $operation) {
             add_action('wp_ajax_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
             add_action('wp_ajax_nopriv_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
         }
@@ -443,8 +441,25 @@ class Umysly_Admin_Frontend
             'message' => $message,
             'general_id' => $general_id,
             'general_html' => self::general_html(),
+            'print_html' => self::print_html(),
             'badges' => (object) self::badges(),
         ));
+    }
+
+    /**
+     * @param array<string, array>|null $days All days; loaded when omitted.
+     * @param string|null $today
+     * @return string
+     */
+    private static function print_html($days = null, $today = null)
+    {
+        $days = null === $days ? Umysly_DB::get_days() : $days;
+        $today = null === $today ? wp_date('Y-m-d') : $today;
+
+        return Umysly_Admin_Views::print_section(
+            Umysly_Print::month_range(array_keys($days), $today),
+            Umysly_Print_General::months(Umysly_General::all(), $today)
+        );
     }
 
     /**
@@ -490,13 +505,51 @@ class Umysly_Admin_Frontend
             self::fail('PDF sa nepodarilo vytvoriť: ' . $exception->getMessage(), 500);
         }
 
+        self::send_pdf($pdf, Umysly_Print::content_disposition($month));
+    }
+
+    /**
+     * Send the archive PDF of the general intentions celebrated in one month. Errors are answered as JSON.
+     *
+     * @return void
+     */
+    public static function ajax_print_general()
+    {
+        self::guard();
+
+        $month = self::post('month');
+        if (! Umysly_Print::is_month($month)) {
+            self::fail('Neplatný mesiac.', 400);
+        }
+
+        $rows = Umysly_Print_General::served_in(Umysly_General::all(), $month);
+        if (empty($rows)) {
+            self::fail('V tomto mesiaci nie sú žiadne odslúžené všeobecné úmysly.', 404);
+        }
+
+        try {
+            $pdf = Umysly_Print_General::served_pdf($rows, $month);
+        } catch (RuntimeException $exception) {
+            self::fail('PDF sa nepodarilo vytvoriť: ' . $exception->getMessage(), 500);
+        }
+
+        self::send_pdf($pdf, Umysly_Print::disposition(Umysly_Print_General::filename($month)));
+    }
+
+    /**
+     * @param string $pdf
+     * @param string $disposition Content-Disposition value.
+     * @return void
+     */
+    private static function send_pdf($pdf, $disposition)
+    {
         // Stray output (notices, whitespace) would corrupt the PDF.
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
         nocache_headers();
         header('Content-Type: application/pdf');
-        header('Content-Disposition: ' . Umysly_Print::content_disposition($month));
+        header('Content-Disposition: ' . $disposition);
         header('Content-Length: ' . strlen($pdf));
         header('X-Content-Type-Options: nosniff');
         echo $pdf; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary PDF.

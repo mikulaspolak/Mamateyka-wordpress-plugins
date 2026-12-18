@@ -11,10 +11,11 @@ for the Mamateyka website.
   password protected console `[umysly-svatych-omsi-admin]` with a side
   navigation (bottom bar on mobile): *Kalendár omší* (editing of months),
   *Všeobecné úmysly* (intentions without a date: waiting / served, who and
-  when, search), *Štatistiky* (placeholder, in preparation) and *Tlač*
-  (printable A4 PDF of a chosen month). CSV import / export (calendar and
-  general intentions separately) and snapshots that also back up the general
-  intentions.
+  when, search, "load more"), *Štatistiky* (placeholder cards and Chart.js
+  charts) and *Tlač* (printable A4 PDF of a chosen month, and an archive PDF
+  of the general intentions celebrated in a month, with totals). CSV import /
+  export (calendar and general intentions separately) and snapshots that also
+  back up the general intentions (restore: calendar only, general only, or both).
   Each Mass can carry an internal note (CSV column `poznamka`): shown only in
   the editing page as a tooltip icon, never publicly and not in the PDF.
 - **Knizica Mamateyka** — a small library catalogue and reservation plugin.

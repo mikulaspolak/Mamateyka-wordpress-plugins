@@ -392,6 +392,33 @@ if (is_file($december_path)) {
 // --- Print ------------------------------------------------------------------
 require $includes . 'class-umysly-pdf.php';
 require $includes . 'class-umysly-print.php';
+require $includes . 'class-umysly-print-general.php';
+
+// Archive list of celebrated general intentions
+$served_items = array(
+    array('id' => 1, 'intention' => 'Za † Štefana', 'donation' => '12.50', 'note' => '', 'received_date' => '2027-01-01', 'served_by' => 'P. Jozef', 'served_date' => '2027-01-20'),
+    array('id' => 2, 'intention' => str_repeat('Dlhý úmysel ', 40), 'donation' => '10.00', 'note' => '', 'received_date' => '2027-01-02', 'served_by' => 'P. Jozef', 'served_date' => '2027-01-05'),
+    array('id' => 3, 'intention' => 'Bez milodaru', 'donation' => null, 'note' => '', 'received_date' => '2027-01-03', 'served_by' => 'P. Peter', 'served_date' => '2027-02-01'),
+    array('id' => 4, 'intention' => 'Čaká', 'donation' => '5.00', 'note' => '', 'received_date' => '2027-01-04', 'served_by' => '', 'served_date' => null),
+);
+$served_rows = Umysly_Print_General::served_in($served_items, '2027-01');
+same(array(2, 1), array_column($served_rows, 'id'), 'archive list holds the intentions served in the month, oldest first');
+$served_totals = Umysly_Print_General::totals($served_rows);
+same(2250, $served_totals['cents'], 'archive totals sum donations in cents');
+same(array('P. Jozef' => array('count' => 2, 'cents' => 2250)), $served_totals['priests'], 'archive totals are grouped by priest');
+same('22,50 €', Umysly_Print_General::format_cents(2250), 'archive total is formatted in euro');
+same(array('2027-02', '2027-01'), Umysly_Print_General::months($served_items, '2027-03-05')['months'], 'archive months are listed newest first');
+same('2027-02', Umysly_Print_General::months($served_items, '2027-03-05')['default'], 'archive default month is the previous month');
+same('2027-02', Umysly_Print_General::months($served_items, '2027-06-05')['default'], 'archive default falls back to the newest month');
+same('Umysly_vseobecne_január_2027.pdf', Umysly_Print_General::filename('2027-01'), 'archive file name');
+$served_pdf = Umysly_Print_General::served_pdf($served_rows, '2027-01');
+check(0 === strpos($served_pdf, '%PDF-1.4') && false !== strpos($served_pdf, '%%EOF'), 'archive PDF is a PDF document');
+same(1, preg_match_all('/\/Type \/Page \/Parent/', $served_pdf), 'a short archive list fits on one page');
+$many_served = array();
+for ($i = 1; $i <= 80; $i++) {
+    $many_served[] = array('id' => $i, 'intention' => 'Úmysel číslo ' . $i . str_repeat(' text', 8), 'donation' => '10.00', 'note' => '', 'received_date' => '2027-01-01', 'served_by' => 'P. Jozef', 'served_date' => '2027-01-10');
+}
+check(preg_match_all('/\/Type \/Page \/Parent/', Umysly_Print_General::served_pdf($many_served, '2027-01')) >= 2, 'a long archive list continues on more pages');
 
 $pdf_font = new Umysly_Pdf();
 $pdf_font->add_font('regular', dirname(__DIR__) . '/umysly-omsi/fonts/NotoSans-Regular.ttf');

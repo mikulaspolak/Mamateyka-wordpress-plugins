@@ -422,11 +422,37 @@ class Umysly_Admin_Pages
                     esc_url(wp_nonce_url(admin_url('admin-post.php?action=umysly_snapshot_download&part=general&id=' . $id), 'umysly_snapshot_download_' . $id))
                 );
             }
-            self::inline_post_button('umysly_snapshot_restore', $id, 'Obnoviť', 'Obnoviť databázu zo zálohy? Aktuálny stav sa najprv uloží ako záloha.');
+            self::restore_form($id, $has_general);
             self::inline_post_button('umysly_snapshot_delete', $id, 'Zmazať', 'Zmazať túto zálohu?');
             echo '</td></tr>';
         }
         echo '</tbody></table>';
+    }
+
+    /**
+     * Restore button with the choice of what to restore.
+     *
+     * @param int $id
+     * @param bool $has_general Whether the snapshot contains general intentions.
+     * @return void
+     */
+    private static function restore_form($id, $has_general)
+    {
+        $options = array(Umysly_Snapshots::SCOPE_ALL => $has_general ? 'Oboje' : 'Kalendár');
+        if ($has_general) {
+            $options[Umysly_Snapshots::SCOPE_CALENDAR] = 'Iba kalendár';
+            $options[Umysly_Snapshots::SCOPE_GENERAL] = 'Iba všeobecné';
+        }
+
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:inline"'
+            . ' onsubmit="return confirm(' . esc_attr(wp_json_encode('Obnoviť zo zálohy? Aktuálny stav sa najprv uloží ako záloha.')) . ');">';
+        wp_nonce_field('umysly_snapshot_restore_' . $id);
+        echo '<input type="hidden" name="action" value="umysly_snapshot_restore"><input type="hidden" name="id" value="' . (int) $id . '">'
+            . '<select name="scope" aria-label="Čo obnoviť">';
+        foreach ($options as $value => $label) {
+            echo '<option value="' . esc_attr($value) . '">' . esc_html($label) . '</option>';
+        }
+        echo '</select> <button type="submit" class="button button-small">Obnoviť</button></form> ';
     }
 
     private static function inline_post_button($action, $id, $label, $confirm)
@@ -692,14 +718,14 @@ class Umysly_Admin_Pages
         $id = isset($_POST['id']) ? absint($_POST['id']) : 0;
         check_admin_referer('umysly_snapshot_restore_' . $id);
 
-        $result = Umysly_Snapshots::restore($id);
+        $result = Umysly_Snapshots::restore($id, isset($_POST['scope']) ? sanitize_key(wp_unslash($_POST['scope'])) : Umysly_Snapshots::SCOPE_ALL);
         if (is_wp_error($result)) {
             self::redirect('backups', 'error', $result->get_error_message());
         }
 
         Umysly_Cache::purge();
 
-        self::redirect('backups', 'success', 'Databáza bola obnovená zo zálohy. Predchádzajúci stav je uložený ako záloha „Pred obnovením“.');
+        self::redirect('backups', 'success', 'Záloha bola obnovená. Predchádzajúci stav je uložený ako záloha „Pred obnovením“.');
     }
 
     /**
