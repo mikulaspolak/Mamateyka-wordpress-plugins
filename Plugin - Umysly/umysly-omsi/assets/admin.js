@@ -165,22 +165,6 @@
     window.setTimeout(syncMonthNav, 0);
   }
 
-  // "Show only Masses without an intention" is a view setting that survives month changes.
-  var onlyMissing = false;
-
-  function syncMissingToggle() {
-    widget.classList.toggle("is-only-missing", onlyMissing);
-    Array.prototype.forEach.call(
-      widget.querySelectorAll('[data-umysly-action="toggle-missing"]'),
-      function (button) {
-        button.setAttribute("aria-pressed", onlyMissing ? "true" : "false");
-        button.textContent = onlyMissing
-          ? "Zobraziť všetky"
-          : "Zobraziť len neobsadené";
-      },
-    );
-  }
-
   widget.addEventListener("click", function () {
     window.setTimeout(syncMonthNav, 0);
   });
@@ -208,7 +192,6 @@
       current.classList.contains("is-active"),
     );
     current.parentNode.replaceChild(fresh, current);
-    syncMissingToggle();
     widget.dispatchEvent(new CustomEvent("umysly:refresh"));
   }
 
@@ -2173,9 +2156,6 @@
       stepMonth(-1);
     } else if (action === "month-next") {
       stepMonth(1);
-    } else if (action === "toggle-missing") {
-      onlyMissing = !onlyMissing;
-      syncMissingToggle();
     } else if (action === "add-general") {
       openGeneralDialog(null);
     } else if (action === "edit-general" && generalItem) {

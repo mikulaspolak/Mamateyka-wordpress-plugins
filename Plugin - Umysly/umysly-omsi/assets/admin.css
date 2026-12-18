@@ -1054,35 +1054,6 @@ html.umysly-app-open body {
   background: rgb(83 120 145 / 8%);
 }
 
-.umysly-admin .is-only-missing .umysly-intentions__day:not(.has-missing),
-.umysly-admin .is-only-missing .umysly-admin__mass:not(.is-empty) {
-  display: none;
-}
-
-.umysly-admin__month-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem 1rem;
-}
-
-.umysly-admin .umysly-admin__link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-.umysly-admin .umysly-admin__link-button:focus-visible {
-  outline: 3px solid rgb(83 120 145 / 35%);
-  outline-offset: 2px;
-}
-
 /* Print: the cards sit side by side on wide screens. */
 .umysly-app__section[data-umysly-section="tlac"]:not([hidden]) {
   display: grid;

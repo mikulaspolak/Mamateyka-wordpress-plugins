@@ -156,14 +156,6 @@ class Umysly_Renderer
         if ($is_today) {
             $classes .= ' is-today';
         }
-        if ($admin) {
-            foreach ($day['masses'] as $mass) {
-                if ('' === trim($mass['intention'])) {
-                    $classes .= ' has-missing';
-                    break;
-                }
-            }
-        }
 
         $type = (string) Umysly_Validator::normalize_type($day['type']);
 
@@ -268,7 +260,7 @@ class Umysly_Renderer
             }
             $note_cell .= '</span>';
 
-            $output .= '<li class="umysly-admin__mass' . ($empty ? ' is-empty' : '') . '"'
+            $output .= '<li class="umysly-admin__mass"'
                 . ' data-mass-id="' . (int) $mass['id'] . '" data-rev="' . (int) $mass['rev'] . '"'
                 . ' data-time="' . esc_attr($mass['time']) . '"'
                 . ' data-intention="' . esc_attr($mass['intention']) . '"'
@@ -319,12 +311,7 @@ class Umysly_Renderer
         }
 
         return '<p class="umysly-admin__month-status ' . esc_attr($class) . '" data-missing="' . (int) $stats['missing'] . '">'
-            . '<span>' . esc_html($text) . '</span>'
-            . ($stats['missing'] > 0
-                ? '<button type="button" class="umysly-admin__link-button" data-umysly-action="toggle-missing" aria-pressed="false">'
-                    . 'Zobraziť len neobsadené</button>'
-                : '')
-            . '</p>';
+            . esc_html($text) . '</p>';
     }
 
     /**
