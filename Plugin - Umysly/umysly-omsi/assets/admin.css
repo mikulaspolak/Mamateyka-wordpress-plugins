@@ -1043,19 +1043,6 @@ html.umysly-app-open body {
   background: rgb(83 120 145 / 8%);
 }
 
-/* A Mass without an intention is marked, so that gaps are easy to find and fill. */
-.umysly-admin .umysly-admin__mass.is-empty .umysly-intentions__time {
-  background: #fff4e2;
-  color: #754000;
-}
-
-.umysly-admin .umysly-admin__mass.is-empty .umysly-intentions__text:empty::before {
-  content: "Doplniť úmysel";
-  color: #b07d1e;
-  font-size: 0.9rem;
-  font-style: italic;
-}
-
 .umysly-admin .is-only-missing .umysly-intentions__day:not(.has-missing),
 .umysly-admin .is-only-missing .umysly-admin__mass:not(.is-empty) {
   display: none;
@@ -1090,7 +1077,7 @@ html.umysly-app-open body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1rem;
-  align-items: start;
+  align-items: stretch;
 }
 
 @media (max-width: 900px) {
