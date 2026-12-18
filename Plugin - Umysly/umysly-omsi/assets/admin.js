@@ -112,6 +112,63 @@
     );
   }
 
+  // Month arrows next to the month picker: they click the neighbouring option of the picker.
+  function monthOptions() {
+    return Array.prototype.slice.call(
+      widget.querySelectorAll("[data-umysly-intentions-month-option]"),
+    );
+  }
+
+  function syncMonthNav() {
+    var options = monthOptions();
+    var index = options.findIndex(function (option) {
+      return option.getAttribute("aria-selected") === "true";
+    });
+    var prev = widget.querySelector('[data-umysly-action="month-prev"]');
+    var next = widget.querySelector('[data-umysly-action="month-next"]');
+    if (prev) {
+      prev.disabled = index <= 0;
+    }
+    if (next) {
+      next.disabled = index < 0 || index >= options.length - 1;
+    }
+  }
+
+  function stepMonth(delta) {
+    var options = monthOptions();
+    var index = options.findIndex(function (option) {
+      return option.getAttribute("aria-selected") === "true";
+    });
+    if (options[index + delta]) {
+      options[index + delta].click();
+    }
+    window.setTimeout(syncMonthNav, 0);
+  }
+
+  // "Show only Masses without an intention" is a view setting that survives month changes.
+  var onlyMissing = false;
+
+  function syncMissingToggle() {
+    widget.classList.toggle("is-only-missing", onlyMissing);
+    Array.prototype.forEach.call(
+      widget.querySelectorAll('[data-umysly-action="toggle-missing"]'),
+      function (button) {
+        button.setAttribute("aria-pressed", onlyMissing ? "true" : "false");
+        button.textContent = onlyMissing
+          ? "Zobraziť všetky"
+          : "Zobraziť len neobsadené";
+      },
+    );
+  }
+
+  widget.addEventListener("click", function () {
+    window.setTimeout(syncMonthNav, 0);
+  });
+  widget.addEventListener("keyup", function () {
+    window.setTimeout(syncMonthNav, 0);
+  });
+  window.setTimeout(syncMonthNav, 0);
+
   function replacePanel(month, html) {
     var current = widget.querySelector(
       '[data-umysly-intentions-panel="' + month + '"]',
@@ -131,6 +188,7 @@
       current.classList.contains("is-active"),
     );
     current.parentNode.replaceChild(fresh, current);
+    syncMissingToggle();
     widget.dispatchEvent(new CustomEvent("umysly:refresh"));
   }
 
@@ -1940,6 +1998,13 @@
       openAddDialog();
     } else if (action === "edit-day" && day) {
       openDayDialog(day);
+    } else if (action === "month-prev") {
+      stepMonth(-1);
+    } else if (action === "month-next") {
+      stepMonth(1);
+    } else if (action === "toggle-missing") {
+      onlyMissing = !onlyMissing;
+      syncMissingToggle();
     } else if (action === "add-general") {
       openGeneralDialog(null);
     } else if (action === "edit-general" && generalItem) {

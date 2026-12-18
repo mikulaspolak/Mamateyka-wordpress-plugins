@@ -36,7 +36,14 @@ class Umysly_Renderer
 
         $output .= '<div class="umysly-intentions__controls">';
         if (count($months) > 1) {
-            $output .= self::month_picker($months, $selected, $picker_id);
+            $picker = self::month_picker($months, $selected, $picker_id);
+            $output .= $admin
+                ? '<div class="umysly-admin__month-nav">'
+                    . '<button type="button" class="umysly-admin__nav-arrow" data-umysly-action="month-prev" aria-label="Predchádzajúci mesiac">‹</button>'
+                    . $picker
+                    . '<button type="button" class="umysly-admin__nav-arrow" data-umysly-action="month-next" aria-label="Nasledujúci mesiac">›</button>'
+                    . '</div>'
+                : $picker;
         } else {
             $output .= '<h2 class="umysly-intentions__month-heading" data-umysly-intentions-current-heading>'
                 . '<span>' . esc_html(Umysly_Schedule::month_label((string) reset($month_keys))) . '</span></h2>';
@@ -149,6 +156,14 @@ class Umysly_Renderer
         if ($is_today) {
             $classes .= ' is-today';
         }
+        if ($admin) {
+            foreach ($day['masses'] as $mass) {
+                if ('' === trim($mass['intention'])) {
+                    $classes .= ' has-missing';
+                    break;
+                }
+            }
+        }
 
         $type = (string) Umysly_Validator::normalize_type($day['type']);
 
@@ -253,19 +268,19 @@ class Umysly_Renderer
             }
             $note_cell .= '</span>';
 
-            $output .= '<li class="umysly-admin__mass"'
+            $output .= '<li class="umysly-admin__mass' . ($empty ? ' is-empty' : '') . '"'
                 . ' data-mass-id="' . (int) $mass['id'] . '" data-rev="' . (int) $mass['rev'] . '"'
                 . ' data-time="' . esc_attr($mass['time']) . '"'
                 . ' data-intention="' . esc_attr($mass['intention']) . '"'
                 . ' data-donation="' . esc_attr((string) $mass['donation']) . '"'
                 . ' data-note="' . esc_attr($note) . '">'
-                . '<button type="button" class="umysly-admin__icon-button" data-umysly-action="edit-mass"'
-                . ' aria-label="' . esc_attr('Upraviť omšu o ' . $mass['time']) . '" title="Upraviť">'
-                . self::pencil_icon() . '</button>'
                 . '<time class="umysly-intentions__time" datetime="' . esc_attr($mass['time']) . '">' . $time . '</time>'
                 . '<span class="umysly-intentions__text">' . esc_html($mass['intention']) . '</span>'
                 . '<span class="umysly-admin__donation">' . esc_html(Umysly_Schedule::format_donation($mass['donation'])) . '</span>'
                 . $note_cell
+                . '<button type="button" class="umysly-admin__icon-button" data-umysly-action="edit-mass"'
+                . ' aria-label="' . esc_attr('Upraviť omšu o ' . $mass['time']) . '" title="Upraviť">'
+                . self::pencil_icon() . '</button>'
                 . '</li>';
         }
 
@@ -304,7 +319,12 @@ class Umysly_Renderer
         }
 
         return '<p class="umysly-admin__month-status ' . esc_attr($class) . '" data-missing="' . (int) $stats['missing'] . '">'
-            . esc_html($text) . '</p>';
+            . '<span>' . esc_html($text) . '</span>'
+            . ($stats['missing'] > 0
+                ? '<button type="button" class="umysly-admin__link-button" data-umysly-action="toggle-missing" aria-pressed="false">'
+                    . 'Zobraziť len neobsadené</button>'
+                : '')
+            . '</p>';
     }
 
     /**
