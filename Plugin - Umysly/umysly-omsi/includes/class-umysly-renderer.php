@@ -124,6 +124,11 @@ class Umysly_Renderer
             $output .= '</div>';
         }
 
+        if ($admin) {
+            $output .= '<p class="umysly-admin__donation-total">Súčet milodarov: <span>'
+                . esc_html(Umysly_Schedule::format_donation_total($days)) . '</span></p>';
+        }
+
         return $output . '</section>';
     }
 
@@ -210,6 +215,14 @@ class Umysly_Renderer
     /**
      * @return string
      */
+    private static function note_icon()
+    {
+        return '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4.5 2.5h8l3 3v12h-11zM12 3v3.5h3.5M7 9.5h6M7 12.5h6M7 15.5h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+    }
+
+    /**
+     * @return string
+     */
     private static function print_icon()
     {
         return '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6 2.5h8v3.5H6zM4.5 7h11A1.5 1.5 0 0 1 17 8.5V14h-3v-2.5H6V14H3V8.5A1.5 1.5 0 0 1 4.5 7zM6.5 13h7v4.5h-7z" fill="currentColor"/></svg>';
@@ -239,17 +252,30 @@ class Umysly_Renderer
                 continue;
             }
 
+            $note = (string) ($mass['note'] ?? '');
+            $note_cell = '<span class="umysly-admin__note-cell">';
+            if ('' !== $note) {
+                $note_id = wp_unique_id('umysly-note-');
+                $note_cell .= '<button type="button" class="umysly-admin__note-button" aria-label="Poznámka"'
+                    . ' aria-describedby="' . esc_attr($note_id) . '">' . self::note_icon() . '</button>'
+                    . '<span id="' . esc_attr($note_id) . '" class="umysly-admin__note-tip" role="tooltip">'
+                    . esc_html($note) . '</span>';
+            }
+            $note_cell .= '</span>';
+
             $output .= '<li class="umysly-admin__mass"'
                 . ' data-mass-id="' . (int) $mass['id'] . '" data-rev="' . (int) $mass['rev'] . '"'
                 . ' data-time="' . esc_attr($mass['time']) . '"'
                 . ' data-intention="' . esc_attr($mass['intention']) . '"'
-                . ' data-donation="' . esc_attr((string) $mass['donation']) . '">'
-                . '<time class="umysly-intentions__time" datetime="' . esc_attr($mass['time']) . '">' . $time . '</time>'
-                . '<span class="umysly-intentions__text">' . esc_html($mass['intention']) . '</span>'
-                . '<span class="umysly-admin__donation">' . esc_html(Umysly_Schedule::format_donation($mass['donation'])) . '</span>'
+                . ' data-donation="' . esc_attr((string) $mass['donation']) . '"'
+                . ' data-note="' . esc_attr($note) . '">'
                 . '<button type="button" class="umysly-admin__icon-button" data-umysly-action="edit-mass"'
                 . ' aria-label="' . esc_attr('Upraviť omšu o ' . $mass['time']) . '" title="Upraviť">'
                 . self::pencil_icon() . '</button>'
+                . '<time class="umysly-intentions__time" datetime="' . esc_attr($mass['time']) . '">' . $time . '</time>'
+                . '<span class="umysly-intentions__text">' . esc_html($mass['intention']) . '</span>'
+                . '<span class="umysly-admin__donation">' . esc_html(Umysly_Schedule::format_donation($mass['donation'])) . '</span>'
+                . $note_cell
                 . '</li>';
         }
 

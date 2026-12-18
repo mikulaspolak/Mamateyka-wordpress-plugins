@@ -66,6 +66,7 @@ class Umysly_DB
   intention varchar(500) NOT NULL DEFAULT '',
   donation decimal(8,2) DEFAULT NULL,
   priest varchar(120) NOT NULL DEFAULT '',
+  note varchar(300) NOT NULL DEFAULT '',
   rev int(10) unsigned NOT NULL DEFAULT 1,
   created_at datetime NOT NULL,
   updated_at datetime NOT NULL,
@@ -195,7 +196,7 @@ class Umysly_DB
             ARRAY_A
         );
         $mass_rows = $wpdb->get_results(
-            "SELECT id, mass_date, mass_time, intention, donation, priest, rev FROM {$masses_table}{$where_masses} ORDER BY mass_date, mass_time",
+            "SELECT id, mass_date, mass_time, intention, donation, priest, note, rev FROM {$masses_table}{$where_masses} ORDER BY mass_date, mass_time",
             ARRAY_A
         );
 
@@ -244,7 +245,7 @@ class Umysly_DB
 
         $row = $wpdb->get_row(
             $wpdb->prepare(
-                'SELECT id, mass_date, mass_time, intention, donation, priest, rev FROM ' . self::masses_table() . ' WHERE id = %d',
+                'SELECT id, mass_date, mass_time, intention, donation, priest, note, rev FROM ' . self::masses_table() . ' WHERE id = %d',
                 $id
             ),
             ARRAY_A
@@ -275,7 +276,7 @@ class Umysly_DB
 
     /**
      * @param string $date
-     * @param array{time:string,intention:string,donation:?string,priest:string} $values
+     * @param array{time:string,intention:string,donation:?string,priest:string,note?:string} $values
      * @return array|WP_Error The created Mass.
      */
     public static function add_mass($date, array $values)
@@ -298,11 +299,12 @@ class Umysly_DB
                 'intention' => $values['intention'],
                 'donation' => $values['donation'],
                 'priest' => $values['priest'],
+                'note' => (string) ($values['note'] ?? ''),
                 'rev' => 1,
                 'created_at' => $now,
                 'updated_at' => $now,
             ),
-            array('%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
+            array('%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
         );
         if (! $inserted) {
             return new WP_Error('db', 'Omšu sa nepodarilo uložiť.');
@@ -313,7 +315,7 @@ class Umysly_DB
 
     /**
      * @param int $id
-     * @param array{time:string,intention:string,donation:?string,priest:string} $values
+     * @param array{time:string,intention:string,donation:?string,priest:string,note?:string} $values
      * @param int|null $expected_rev Revision the editor saw; a mismatch means somebody else changed it.
      * @return array|WP_Error The updated Mass.
      */
@@ -341,11 +343,12 @@ class Umysly_DB
                 'intention' => $values['intention'],
                 'donation' => $values['donation'],
                 'priest' => $values['priest'],
+                'note' => (string) ($values['note'] ?? ''),
                 'rev' => (int) $current['rev'] + 1,
                 'updated_at' => self::now(),
             ),
             array('id' => (int) $id, 'rev' => (int) $current['rev']),
-            array('%s', '%s', '%s', '%s', '%d', '%s'),
+            array('%s', '%s', '%s', '%s', '%s', '%d', '%s'),
             array('%d', '%d')
         );
         if (! $updated) {
@@ -484,18 +487,22 @@ class Umysly_DB
             foreach ($day['masses'] as $mass) {
                 $existing = $merge ? self::get_mass_by_slot($date, $mass['time']) : null;
                 if ($existing) {
+                    $columns = array(
+                        'intention' => $mass['intention'],
+                        'donation' => $mass['donation'],
+                        'priest' => $mass['priest'],
+                    );
+                    // A file without the note column (older exports) must not wipe stored notes.
+                    if (array_key_exists('note', $mass)) {
+                        $columns['note'] = (string) $mass['note'];
+                    }
+                    $columns['rev'] = (int) $existing['rev'] + 1;
+                    $columns['updated_at'] = $now;
+
                     $ok = false !== $wpdb->update(
                         $masses_table,
-                        array(
-                            'intention' => $mass['intention'],
-                            'donation' => $mass['donation'],
-                            'priest' => $mass['priest'],
-                            'rev' => (int) $existing['rev'] + 1,
-                            'updated_at' => $now,
-                        ),
-                        array('id' => (int) $existing['id']),
-                        array('%s', '%s', '%s', '%d', '%s'),
-                        array('%d')
+                        $columns,
+                        array('id' => (int) $existing['id'])
                     );
                 } else {
                     $ok = (bool) $wpdb->insert(
@@ -506,11 +513,12 @@ class Umysly_DB
                             'intention' => $mass['intention'],
                             'donation' => $mass['donation'],
                             'priest' => $mass['priest'],
+                            'note' => (string) ($mass['note'] ?? ''),
                             'rev' => 1,
                             'created_at' => $now,
                             'updated_at' => $now,
                         ),
-                        array('%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
+                        array('%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s')
                     );
                 }
                 if (! $ok) {
@@ -549,6 +557,7 @@ class Umysly_DB
             'intention' => (string) $row['intention'],
             'donation' => null === $row['donation'] || '' === $row['donation'] ? null : number_format((float) $row['donation'], 2, '.', ''),
             'priest' => (string) $row['priest'],
+            'note' => (string) ($row['note'] ?? ''),
             'rev' => (int) $row['rev'],
         );
     }

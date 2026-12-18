@@ -17,15 +17,15 @@ if (class_exists('Umysly_Csv')) {
 
 class Umysly_Csv
 {
-    const HEADERS = array('datum', 'typ_slavenia', 'nazov_slavenia', 'cas', 'umysel', 'milodar', 'knaz');
+    const HEADERS = array('datum', 'typ_slavenia', 'nazov_slavenia', 'cas', 'umysel', 'milodar', 'knaz', 'poznamka');
     const REQUIRED = array('datum', 'cas', 'umysel');
     // Columns of earlier exports; they are read and ignored (the day name is computed from the date).
     const LEGACY_COLUMNS = array('nazov_dna');
     const MAX_ROWS = 20000;
     const MAX_ISSUES = 100;
 
-    // Indexes of text columns that need the spreadsheet formula guard: type, name, intention, priest.
-    const TEXT_COLUMNS = array(1, 2, 4, 6);
+    // Indexes of text columns that need the spreadsheet formula guard: type, name, intention, priest, note.
+    const TEXT_COLUMNS = array(1, 2, 4, 6, 7);
 
     /**
      * @param array<string, array> $days Days keyed by date (see Umysly_Schedule).
@@ -45,7 +45,7 @@ class Umysly_Csv
             $masses = isset($day['masses']) ? array_values($day['masses']) : array();
 
             if (empty($masses)) {
-                $output .= self::line(array_merge($base, array('', '', '', '')), self::TEXT_COLUMNS);
+                $output .= self::line(array_merge($base, array('', '', '', '', '')), self::TEXT_COLUMNS);
                 continue;
             }
 
@@ -59,6 +59,7 @@ class Umysly_Csv
                         (string) $mass['intention'],
                         $donation,
                         (string) ($mass['priest'] ?? ''),
+                        (string) ($mass['note'] ?? ''),
                     )),
                     self::TEXT_COLUMNS
                 );
@@ -208,6 +209,7 @@ class Umysly_Csv
                 'intention' => self::unprotect($row['umysel'] ?? ''),
                 'donation' => $row['milodar'] ?? '',
                 'priest' => self::unprotect($row['knaz'] ?? ''),
+                'note' => self::unprotect($row['poznamka'] ?? ''),
             ));
             if (! empty($validated['errors'])) {
                 foreach ($validated['errors'] as $message) {
@@ -216,9 +218,13 @@ class Umysly_Csv
                 $valid = false;
             } else {
                 $mass = $validated['values'];
+                // Without the column the note is "not provided", which keeps stored notes on a merge.
+                if (! array_key_exists('poznamka', $row)) {
+                    unset($mass['note']);
+                }
             }
-        } elseif ('' !== trim(($row['umysel'] ?? '') . ($row['milodar'] ?? '') . ($row['knaz'] ?? ''))) {
-            self::fail($result, $record, 'Riadok má úmysel, milodar alebo kňaza, ale nemá čas omše.');
+        } elseif ('' !== trim(($row['umysel'] ?? '') . ($row['milodar'] ?? '') . ($row['knaz'] ?? '') . ($row['poznamka'] ?? ''))) {
+            self::fail($result, $record, 'Riadok má úmysel, milodar, kňaza alebo poznámku, ale nemá čas omše.');
             $valid = false;
         }
 

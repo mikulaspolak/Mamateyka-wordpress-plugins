@@ -21,16 +21,8 @@
     { value: "", label: "Bežný deň" },
   ];
 
-  // Accepts 17:30, 7:30, 17.30, 1730 and 930; anything else is left for the validation to report.
-  function normalizeTime(value) {
-    var text = value.trim();
-    var match =
-      /^(\d{1,2})[:.](\d{2})$/.exec(text) || /^(\d{1,2})(\d{2})$/.exec(text);
-    if (!match) {
-      return value;
-    }
-    return ("0" + match[1]).slice(-2) + ":" + match[2];
-  }
+  var PENCIL_ICON =
+    '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 14.5V17h2.5L15 7.5 12.5 5 3 14.5zM16.7 5.8a.9.9 0 0 0 0-1.3l-1.2-1.2a.9.9 0 0 0-1.3 0l-1 1 2.5 2.5 1-1z" fill="currentColor"/></svg>';
 
   function el(tag, attributes, children) {
     var node = document.createElement(tag);
@@ -199,15 +191,409 @@
     return fieldset;
   }
 
+  var TIME_LIMITS = { hour: 23, minute: 59 };
+
+  function pad2(number) {
+    return ("0" + number).slice(-2);
+  }
+
+  // 24-hour time made of two segments (HH, MM) that take digits straight from the keyboard.
+  // The segments are borderless inputs only so that touch devices show a numeric keypad.
+  // options: onChange(value) with "HH:MM" or "" while incomplete, onEnter, steppers (arrow buttons).
+  function buildTimeSegments(initial, options) {
+    var parts = /^(\d{2}):(\d{2})$/.exec(initial || "");
+    var values = { hour: parts ? parts[1] : "", minute: parts ? parts[2] : "" };
+    // First digit of a two-digit entry that still waits for its second digit.
+    var pending = { hour: "", minute: "" };
+    var inputs = {};
+
+    function value() {
+      return values.hour && values.minute ? values.hour + ":" + values.minute : "";
+    }
+
+    function render() {
+      Object.keys(inputs).forEach(function (kind) {
+        var input = inputs[kind];
+        input.value = values[kind];
+        if (values[kind] === "") {
+          input.removeAttribute("aria-valuenow");
+        } else {
+          input.setAttribute("aria-valuenow", String(+values[kind]));
+        }
+      });
+    }
+
+    function changed() {
+      render();
+      if (options.onChange) {
+        options.onChange(value());
+      }
+    }
+
+    function focusSegment(kind) {
+      inputs[kind].focus();
+    }
+
+    function type(kind, digit) {
+      var max = TIME_LIMITS[kind];
+      if (pending[kind] === "") {
+        values[kind] = pad2(digit);
+        // A digit that cannot start a valid number is the whole entry (7 -> 07).
+        if (digit > Math.floor(max / 10)) {
+          changed();
+          if (kind === "hour") {
+            focusSegment("minute");
+          }
+          return;
+        }
+        pending[kind] = String(digit);
+        changed();
+        return;
+      }
+
+      values[kind] = pad2(Math.min(max, +(pending[kind] + digit)));
+      pending[kind] = "";
+      changed();
+      if (kind === "hour") {
+        focusSegment("minute");
+      }
+    }
+
+    function step(kind, delta) {
+      var max = TIME_LIMITS[kind];
+      var current = values[kind] === "" ? (delta > 0 ? -1 : max + 1) : +values[kind];
+      values[kind] = pad2((current + delta + max + 1) % (max + 1));
+      pending[kind] = "";
+      changed();
+    }
+
+    function clear(kind) {
+      values[kind] = "";
+      pending[kind] = "";
+      changed();
+    }
+
+    function setAll(text) {
+      var match =
+        /^\s*(\d{1,2})\s*[:.,\s]\s*(\d{1,2})\s*$/.exec(text) ||
+        /^\s*(\d{2})(\d{2})\s*$/.exec(text);
+      if (!match || +match[1] > TIME_LIMITS.hour || +match[2] > TIME_LIMITS.minute) {
+        return;
+      }
+      values.hour = pad2(+match[1]);
+      values.minute = pad2(+match[2]);
+      pending.hour = "";
+      pending.minute = "";
+      changed();
+    }
+
+    function segment(kind, label) {
+      var input = el("input", {
+        type: "text",
+        className: "umysly-time-segment",
+        role: "spinbutton",
+        inputmode: "numeric",
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: "––",
+        "aria-label": label,
+        "aria-valuemin": "0",
+        "aria-valuemax": String(TIME_LIMITS[kind]),
+        "data-no-autofocus": true,
+      });
+      inputs[kind] = input;
+
+      input.addEventListener("focus", function () {
+        pending[kind] = "";
+        input.select();
+      });
+      input.addEventListener("mouseup", function (event) {
+        event.preventDefault();
+      });
+      input.addEventListener("keydown", function (event) {
+        var key = event.key;
+        if (event.ctrlKey || event.metaKey || event.altKey) {
+          return;
+        }
+        if (/^\d$/.test(key)) {
+          event.preventDefault();
+          type(kind, +key);
+        } else if (key === "ArrowUp" || key === "ArrowDown") {
+          event.preventDefault();
+          step(kind, key === "ArrowUp" ? 1 : -1);
+        } else if (key === "Backspace" || key === "Delete") {
+          event.preventDefault();
+          if (key === "Backspace" && kind === "minute" && values.minute === "") {
+            focusSegment("hour");
+          } else {
+            clear(kind);
+          }
+        } else if (key === "ArrowLeft" && kind === "minute") {
+          event.preventDefault();
+          focusSegment("hour");
+        } else if (key === "ArrowRight" && kind === "hour") {
+          event.preventDefault();
+          focusSegment("minute");
+        } else if ([":", ".", ",", " "].indexOf(key) !== -1) {
+          event.preventDefault();
+          if (kind === "hour") {
+            focusSegment("minute");
+          }
+        } else if (key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (options.onEnter) {
+            options.onEnter();
+          }
+        } else if (key.length === 1) {
+          event.preventDefault();
+        }
+      });
+      // Soft keyboards often report no usable key on keydown.
+      input.addEventListener("input", function (event) {
+        String(event.data || "")
+          .replace(/\D/g, "")
+          .split("")
+          .forEach(function (digit) {
+            type(kind, +digit);
+          });
+        render();
+      });
+      input.addEventListener("paste", function (event) {
+        event.preventDefault();
+        setAll(
+          (event.clipboardData && event.clipboardData.getData("text")) || "",
+        );
+      });
+      return input;
+    }
+
+    function column(kind, label) {
+      var input = segment(kind, label);
+      if (!options.steppers) {
+        return input;
+      }
+
+      function arrow(delta, text, name) {
+        var button = el("button", {
+          type: "button",
+          className: "umysly-time-stepper",
+          tabindex: "-1",
+          "aria-label": name + " – " + label.toLowerCase(),
+          text: text,
+        });
+        button.addEventListener("mousedown", function (event) {
+          event.preventDefault();
+        });
+        button.addEventListener("click", function () {
+          step(kind, delta);
+          input.focus();
+        });
+        return button;
+      }
+
+      return el("span", { className: "umysly-time-column" }, [
+        arrow(1, "▲", "Zvýšiť"),
+        input,
+        arrow(-1, "▼", "Znížiť"),
+      ]);
+    }
+
+    var node = el(
+      "span",
+      {
+        className:
+          "umysly-time-segments" + (options.steppers ? " has-steppers" : ""),
+        role: "group",
+        "aria-label": "Čas (24-hodinový formát)",
+      },
+      [
+        column("hour", "Hodiny"),
+        el("span", {
+          className: "umysly-time-segments__colon",
+          text: ":",
+          "aria-hidden": "true",
+        }),
+        column("minute", "Minúty"),
+      ],
+    );
+    render();
+
+    return {
+      node: node,
+      inputs: inputs,
+      value: value,
+      focus: function () {
+        focusSegment(values.hour === "" ? "hour" : "minute");
+      },
+    };
+  }
+
+  // Inline time entry (new mass): always visible, typed straight into the segments.
+  function buildTimeField(spec) {
+    var labelId = "umysly-field-" + spec.name + "-label";
+    var hidden = el("input", { type: "hidden", name: spec.name });
+    var segments = buildTimeSegments(spec.value, {
+      onChange: function (time) {
+        hidden.value = time;
+      },
+    });
+    hidden.value = segments.value();
+    // Lets showErrors() focus the field through its hidden input.
+    hidden.focus = function () {
+      segments.inputs.hour.focus();
+    };
+
+    return el(
+      "div",
+      {
+        className: "umysly-admin__field umysly-time-picker",
+        role: "group",
+        "aria-labelledby": labelId,
+      },
+      [
+        el("span", {
+          id: labelId,
+          className: "umysly-time-picker__label",
+          text: spec.label,
+        }),
+        hidden,
+        segments.node,
+        el("span", {
+          className: "umysly-admin__field-error",
+          "data-error-for": spec.name,
+          hidden: true,
+        }),
+      ],
+    );
+  }
+
+  // Dialog header of an existing mass: "date · time ✎". The pencil opens a small time picker
+  // above the dialog; changes apply immediately and Enter, Esc or a click outside close it.
+  function buildTimeHeader(dateLabel, time) {
+    var hidden = el("input", { type: "hidden", name: "time" });
+    hidden.value = time;
+    var shown = el("span", { className: "umysly-time-edit__value", text: time });
+    var pencil = el("button", {
+      type: "button",
+      className: "umysly-admin__icon-button is-small",
+      "aria-label": "Zmeniť čas omše",
+      title: "Zmeniť čas omše",
+      "aria-haspopup": "dialog",
+      "aria-expanded": "false",
+    });
+    pencil.innerHTML = PENCIL_ICON;
+
+    var line = el(
+      "p",
+      { className: "umysly-admin__dialog-subtitle umysly-time-edit" },
+      [
+        document.createTextNode(dateLabel + " · "),
+        shown,
+        pencil,
+        hidden,
+      ],
+    );
+    var header = el("div", { className: "umysly-time-edit__wrap" }, [
+      line,
+      el("span", {
+        className: "umysly-admin__field-error",
+        "data-error-for": "time",
+        hidden: true,
+      }),
+    ]);
+    var overlay = null;
+
+    function close() {
+      if (!overlay) {
+        return;
+      }
+      overlay.remove();
+      overlay = null;
+      pencil.setAttribute("aria-expanded", "false");
+      pencil.focus();
+    }
+
+    function open() {
+      var segments = buildTimeSegments(hidden.value, {
+        steppers: true,
+        onChange: function (next) {
+          // An unfinished entry keeps the last complete time.
+          if (next) {
+            hidden.value = next;
+            shown.textContent = next;
+          }
+        },
+        onEnter: close,
+      });
+      var box = el(
+        "div",
+        {
+          className: "umysly-time-popup__box",
+          role: "dialog",
+          "aria-label": "Zmeniť čas omše",
+        },
+        [
+          segments.node,
+          el("small", {
+            className: "umysly-admin__hint",
+            text: "Píšte číslice alebo použite šípky ↑ ↓. Enter potvrdí.",
+          }),
+        ],
+      );
+      overlay = el("div", { className: "umysly-time-popup" }, [box]);
+      overlay.addEventListener("click", function (event) {
+        if (event.target === overlay) {
+          close();
+        }
+      });
+      overlay.addEventListener("keydown", function (event) {
+        var target = event.target;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        } else if (event.key === "Tab") {
+          event.preventDefault();
+          if (
+            event.shiftKey
+              ? target === segments.inputs.hour
+              : target === segments.inputs.minute
+          ) {
+            close();
+          } else {
+            (event.shiftKey ? segments.inputs.hour : segments.inputs.minute).focus();
+          }
+        }
+      });
+      header.appendChild(overlay);
+      pencil.setAttribute("aria-expanded", "true");
+      segments.inputs.hour.focus();
+    }
+
+    pencil.addEventListener("click", function () {
+      if (overlay) {
+        close();
+      } else {
+        open();
+      }
+    });
+
+    return header;
+  }
+
   function buildField(spec) {
     if (spec.type === "radio") {
       return buildRadioField(spec);
+    }
+    if (spec.type === "time") {
+      return buildTimeField(spec);
     }
 
     var id = "umysly-field-" + spec.name;
     var input;
     if (spec.type === "textarea") {
-      input = el("textarea", { rows: 3 });
+      input = el("textarea", { rows: spec.rows || 3 });
     } else if (spec.type === "select") {
       input = el(
         "select",
@@ -238,22 +624,6 @@
     if (spec.placeholder) {
       input.placeholder = spec.placeholder;
     }
-    if (spec.pattern) {
-      input.setAttribute("pattern", spec.pattern);
-      input.title = spec.patternTitle || "";
-    }
-    if (spec.normalize) {
-      var normalize = function () {
-        input.value = spec.normalize(input.value);
-      };
-      input.addEventListener("blur", normalize);
-      input.addEventListener("keydown", function (event) {
-        if (event.key === "Enter") {
-          normalize();
-        }
-      });
-    }
-
     var wrapper = el("div", { className: "umysly-admin__field" }, [
       el("label", { htmlFor: id, text: spec.label }),
       input,
@@ -315,6 +685,13 @@
     general.hidden = false;
   }
 
+  // Esc closes the time popup first, not the dialog behind it.
+  dialog.addEventListener("cancel", function (event) {
+    if (dialog.querySelector(".umysly-time-popup")) {
+      event.preventDefault();
+    }
+  });
+
   function closeDialog() {
     if (typeof dialog.close === "function") {
       dialog.close();
@@ -338,7 +715,9 @@
         text: options.title,
       }),
     );
-    if (options.subtitle) {
+    if (options.header) {
+      form.appendChild(options.header);
+    } else if (options.subtitle) {
       form.appendChild(
         el("p", {
           className: "umysly-admin__dialog-subtitle",
@@ -447,27 +826,11 @@
     }
 
     var first = form.querySelector(
-      'input:not([type="hidden"]), textarea, select',
+      'input:not([type="hidden"]):not([data-no-autofocus]), textarea, select',
     );
     if (first) {
       first.focus();
     }
-  }
-
-  function timeField(value) {
-    return {
-      name: "time",
-      label: "Čas",
-      type: "text",
-      value: value,
-      required: true,
-      inputMode: "numeric",
-      maxLength: 5,
-      placeholder: "HH:MM, napr. 17:30",
-      pattern: "([01]?[0-9]|2[0-3]):[0-5][0-9]",
-      patternTitle: "Čas v 24-hodinovom formáte, napr. 17:30",
-      normalize: normalizeTime,
-    };
   }
 
   function intentionAndDonationFields(source) {
@@ -478,6 +841,7 @@
         type: "textarea",
         value: source.intention,
         maxLength: 500,
+        hint: "Napr.: ZBP, BP, †",
       },
       {
         name: "donation",
@@ -485,6 +849,15 @@
         value: source.donation,
         inputMode: "decimal",
         placeholder: "napr. 10 alebo 12,50",
+        hint: "Zobrazuje sa iba tu, verejne sa nezverejňuje.",
+      },
+      {
+        name: "note",
+        label: "Poznámka",
+        type: "textarea",
+        rows: 2,
+        value: source.note,
+        maxLength: 300,
         hint: "Zobrazuje sa iba tu, verejne sa nezverejňuje.",
       },
     ];
@@ -644,7 +1017,9 @@
             continue;
           }
 
-          var date = formatDate(new Date(Date.UTC(year, monthIndex, dayNumber)));
+          var date = formatDate(
+            new Date(Date.UTC(year, monthIndex, dayNumber)),
+          );
           var dateObject = parseDate(date);
           var weekday = dateObject.getUTCDay();
           var classes = "umysly-date-picker__day";
@@ -705,7 +1080,7 @@
       title: "Pridať omšu",
       subtitle: "Vyberte deň v kalendári a zadajte čas omše.",
       body: calendar,
-      fields: [timeField("")],
+      fields: [{ name: "time", label: "Čas", type: "time", value: "" }],
       submitLabel: "Pridať omšu",
       action: "umysly_admin_save_mass",
       params: { mass_id: 0 },
@@ -735,12 +1110,12 @@
       donation: (row.getAttribute("data-donation") || "")
         .replace(/\.00$/, "")
         .replace(".", ","),
+      note: row.getAttribute("data-note") || "",
     };
 
     openDialog({
       title: "Upraviť omšu",
-      subtitle:
-        day.getAttribute("data-date-label") + " · " + source.time,
+      header: buildTimeHeader(day.getAttribute("data-date-label"), source.time),
       fields: intentionAndDonationFields(source),
       submitLabel: "Uložiť",
       action: "umysly_admin_save_mass",
@@ -771,6 +1146,7 @@
     line("Čas", row.getAttribute("data-time"));
     line("Úmysel", row.getAttribute("data-intention") || "(bez úmyslu)");
     line("Milodar", formatDonation(row.getAttribute("data-donation")));
+    line("Poznámka", row.getAttribute("data-note"));
 
     openDialog({
       title: "Naozaj odstrániť túto omšu?",
@@ -816,14 +1192,28 @@
   }
 
   var MONTH_NAMES = [
-    "Január", "Február", "Marec", "Apríl", "Máj", "Jún",
-    "Júl", "August", "September", "Október", "November", "December",
+    "Január",
+    "Február",
+    "Marec",
+    "Apríl",
+    "Máj",
+    "Jún",
+    "Júl",
+    "August",
+    "September",
+    "Október",
+    "November",
+    "December",
   ];
   var WEEKDAY_NAMES = [
-    "nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota",
+    "nedeľa",
+    "pondelok",
+    "utorok",
+    "streda",
+    "štvrtok",
+    "piatok",
+    "sobota",
   ];
-  var DAY_MS = 86400000;
-
   function parseDate(value) {
     var part = value.split("-");
     return new Date(Date.UTC(+part[0], +part[1] - 1, +part[2]));
@@ -837,26 +1227,25 @@
     ].join("-");
   }
 
-  function shortDate(date) {
-    return date.getUTCDate() + "." + (date.getUTCMonth() + 1) + ".";
+  function monthLabel(month) {
+    var part = month.split("-");
+    return MONTH_NAMES[+part[1] - 1] + " " + part[0];
   }
 
-  function weekLabel(monday) {
-    var sunday = new Date(monday.getTime() + 6 * DAY_MS);
-    return shortDate(monday) + " – " + shortDate(sunday) + sunday.getUTCFullYear();
+  function monthFilename(month) {
+    var part = month.split("-");
+    return (
+      "Umysly_" + MONTH_NAMES[+part[1] - 1].toLowerCase() + "_" + part[0] + ".pdf"
+    );
   }
 
-  function mondayOf(date) {
-    return new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * DAY_MS);
-  }
-
-  // Asks the server for the PDF of one week and saves it on the user's computer.
-  function downloadWeek(monday) {
+  // Asks the server for the PDF of one month (YYYY-MM) and saves it on the user's computer.
+  function downloadMonth(month) {
     var body = new FormData();
     body.append("action", "umysly_admin_print");
     body.append("nonce", root.getAttribute("data-nonce"));
     body.append("page_id", root.getAttribute("data-page-id"));
-    body.append("week", monday);
+    body.append("month", month);
 
     return fetch(root.getAttribute("data-ajax-url"), {
       method: "POST",
@@ -869,12 +1258,7 @@
           return response.blob().then(function (blob) {
             var link = el("a", {
               href: URL.createObjectURL(blob),
-              download:
-                "umysly-" +
-                monday +
-                "-" +
-                formatDate(new Date(parseDate(monday).getTime() + 6 * DAY_MS)) +
-                ".pdf",
+              download: monthFilename(month),
             });
             document.body.appendChild(link);
             link.click();
@@ -889,31 +1273,32 @@
           function (json) {
             return json && json.data && json.data.message
               ? { success: false, message: json.data.message }
-              : { success: false, message: "PDF sa nepodarilo vytvoriť. Obnovte stránku." };
+              : {
+                  success: false,
+                  message: "PDF sa nepodarilo vytvoriť. Obnovte stránku.",
+                };
           },
           function () {
-            return { success: false, message: "PDF sa nepodarilo vytvoriť. Obnovte stránku." };
+            return {
+              success: false,
+              message: "PDF sa nepodarilo vytvoriť. Obnovte stránku.",
+            };
           },
         );
       })
       .catch(function () {
         return {
           success: false,
-          message: "Spojenie so serverom zlyhalo. Skontrolujte pripojenie a skúste to znova.",
+          message:
+            "Spojenie so serverom zlyhalo. Skontrolujte pripojenie a skúste to znova.",
         };
       });
   }
 
-  // A month calendar where a click on any day selects its whole Monday-Sunday week.
+  // A month list; the whole chosen month is printed on three pages.
   function openPrintDialog() {
-    var first = parseDate(root.getAttribute("data-print-from"));
-    var last = parseDate(root.getAttribute("data-print-to"));
+    var months = root.getAttribute("data-print-months").split(",");
     var selected = root.getAttribute("data-print-default");
-    var today = todayOnUserComputer();
-    var firstMonth = first.getUTCFullYear() * 12 + first.getUTCMonth();
-    var lastMonth = last.getUTCFullYear() * 12 + last.getUTCMonth();
-    var shown = parseDate(selected);
-    var month = shown.getUTCFullYear() * 12 + shown.getUTCMonth();
 
     dialog.textContent = "";
     var form = el("form", { className: "umysly-admin__form umysly-print" });
@@ -921,54 +1306,31 @@
       el("h3", {
         id: "umysly-dialog-title",
         className: "umysly-admin__dialog-title",
-        text: "Vytlačiť týždeň",
+        text: "Vytlačiť mesiac",
       }),
     );
     form.appendChild(
       el("p", {
         className: "umysly-admin__dialog-subtitle",
-        text: "Kliknutím vyberte týždeň (pondelok – nedeľa). Stiahne sa PDF vo formáte A4.",
+        text: "Vyberte mesiac. Stiahne sa jedno PDF vo formáte A4 rozdelené na tri strany.",
       }),
     );
 
-    var previous = el("button", {
-      type: "button",
-      className: "umysly-print__nav",
-      "aria-label": "Predchádzajúci mesiac",
-      text: "‹",
-    });
-    var next = el("button", {
-      type: "button",
-      className: "umysly-print__nav",
-      "aria-label": "Nasledujúci mesiac",
-      text: "›",
-    });
-    var title = el("strong", {
-      className: "umysly-print__month",
-      "aria-live": "polite",
-    });
+    var picker = el(
+      "select",
+      { id: "umysly-print-month", name: "month" },
+      months.map(function (month) {
+        return el("option", { value: month, text: monthLabel(month) });
+      }),
+    );
+    picker.value = selected;
     form.appendChild(
-      el("div", { className: "umysly-print__head" }, [previous, title, next]),
+      el("div", { className: "umysly-admin__field" }, [
+        el("label", { htmlFor: "umysly-print-month", text: "Mesiac" }),
+        picker,
+      ]),
     );
 
-    var weekdays = el("div", {
-      className: "umysly-print__weekdays",
-      "aria-hidden": "true",
-    });
-    ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"].forEach(function (name) {
-      weekdays.appendChild(el("span", { text: name }));
-    });
-    form.appendChild(weekdays);
-
-    var weeks = el("div", {
-      className: "umysly-print__weeks",
-      role: "group",
-      "aria-label": "Týždne mesiaca",
-    });
-    form.appendChild(weeks);
-
-    var summary = el("p", { className: "umysly-print__selected" });
-    form.appendChild(summary);
     var general = el("p", {
       className: "umysly-admin__form-error",
       role: "alert",
@@ -987,74 +1349,12 @@
       text: "Stiahnuť PDF",
     });
     form.appendChild(
-      el("div", { className: "umysly-admin__dialog-actions" }, [cancel, submit]),
+      el("div", { className: "umysly-admin__dialog-actions" }, [
+        cancel,
+        submit,
+      ]),
     );
 
-    function select(monday) {
-      selected = monday;
-      summary.textContent = "Vybraný týždeň: " + weekLabel(parseDate(monday));
-      Array.prototype.forEach.call(weeks.children, function (week) {
-        week.setAttribute(
-          "aria-pressed",
-          week.getAttribute("data-week") === monday ? "true" : "false",
-        );
-      });
-    }
-
-    function render() {
-      var year = Math.floor(month / 12);
-      var index = month % 12;
-      title.textContent = MONTH_NAMES[index] + " " + year;
-      previous.disabled = month <= firstMonth;
-      next.disabled = month >= lastMonth;
-      weeks.textContent = "";
-
-      var cursor = mondayOf(new Date(Date.UTC(year, index, 1)));
-      var monthEnd = new Date(Date.UTC(year, index + 1, 0));
-      while (cursor <= monthEnd) {
-        var monday = cursor;
-        var sunday = new Date(monday.getTime() + 6 * DAY_MS);
-        var week = el("button", {
-          type: "button",
-          className: "umysly-print__week",
-          "data-week": formatDate(monday),
-          "aria-label": weekLabel(monday),
-          "aria-pressed": formatDate(monday) === selected ? "true" : "false",
-        });
-        week.disabled = sunday < first || monday > last;
-
-        for (var i = 0; i < 7; i++) {
-          var day = new Date(monday.getTime() + i * DAY_MS);
-          var outside = day.getUTCMonth() !== index;
-          week.appendChild(
-            el("span", {
-              className:
-                "umysly-print__day" +
-                (outside ? " is-outside" : "") +
-                (formatDate(day) === today ? " is-today" : ""),
-              text: day.getUTCDate(),
-            }),
-          );
-        }
-        weeks.appendChild(week);
-        cursor = new Date(monday.getTime() + 7 * DAY_MS);
-      }
-    }
-
-    weeks.addEventListener("click", function (event) {
-      var week = event.target.closest("[data-week]");
-      if (week && !week.disabled) {
-        select(week.getAttribute("data-week"));
-      }
-    });
-    previous.addEventListener("click", function () {
-      month -= 1;
-      render();
-    });
-    next.addEventListener("click", function () {
-      month += 1;
-      render();
-    });
     cancel.addEventListener("click", closeDialog);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -1066,13 +1366,14 @@
       submit.textContent = "Pripravujem…";
       general.hidden = true;
 
-      downloadWeek(selected).then(function (result) {
+      var month = picker.value;
+      downloadMonth(month).then(function (result) {
         busy = false;
         submit.disabled = false;
         submit.textContent = "Stiahnuť PDF";
         if (result.success) {
           closeDialog();
-          showToast("PDF týždňa " + weekLabel(parseDate(selected)) + " bolo stiahnuté.", false);
+          showToast("PDF mesiaca " + monthLabel(month) + " bolo stiahnuté.", false);
         } else {
           general.textContent = result.message;
           general.hidden = false;
@@ -1080,8 +1381,6 @@
       });
     });
 
-    render();
-    select(selected);
     dialog.appendChild(form);
     if (typeof dialog.showModal === "function") {
       dialog.showModal();
@@ -1090,6 +1389,38 @@
     }
     submit.focus();
   }
+
+  // Touch devices have no hover: a tap on the note icon shows or hides its tooltip.
+  function closeNotes(except) {
+    Array.prototype.forEach.call(
+      root.querySelectorAll(".umysly-admin__note-cell.is-open"),
+      function (cell) {
+        if (cell !== except) {
+          cell.classList.remove("is-open");
+        }
+      },
+    );
+  }
+
+  document.addEventListener("click", function (event) {
+    var noteButton = event.target.closest
+      ? event.target.closest(".umysly-admin__note-button")
+      : null;
+    var cell =
+      noteButton && root.contains(noteButton)
+        ? noteButton.closest(".umysly-admin__note-cell")
+        : null;
+    closeNotes(cell);
+    if (cell) {
+      cell.classList.toggle("is-open");
+    }
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      closeNotes(null);
+    }
+  });
 
   root.addEventListener("click", function (event) {
     var button = event.target.closest("[data-umysly-action]");

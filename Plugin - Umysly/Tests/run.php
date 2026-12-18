@@ -46,9 +46,9 @@ function day($date, $type, $celebration, array $masses)
     return array('date' => $date, 'type' => $type, 'name' => $celebration, 'masses' => $masses);
 }
 
-function mass($time, $intention = '', $donation = null, $priest = '')
+function mass($time, $intention = '', $donation = null, $priest = '', $note = '')
 {
-    return array('time' => $time, 'intention' => $intention, 'donation' => $donation, 'priest' => $priest);
+    return array('time' => $time, 'intention' => $intention, 'donation' => $donation, 'priest' => $priest, 'note' => $note);
 }
 
 // --- Validator -------------------------------------------------------------
@@ -91,8 +91,12 @@ same('spomienka', Umysly_Validator::normalize_type('spomienka'), 'spomienka');
 same(null, Umysly_Validator::normalize_type('vlastné slávenie'), 'other types are refused');
 same(array('slávnosť', 'sviatok', 'spomienka'), Umysly_Validator::TYPES, 'the shown types are fixed');
 
-$validated = Umysly_Validator::validate_mass(array('time' => '25:00', 'intention' => str_repeat('a', 501), 'donation' => 'x', 'priest' => ''));
-same(array('time', 'intention', 'donation'), array_keys($validated['errors']), 'validate_mass reports each bad field');
+$validated = Umysly_Validator::validate_mass(array('time' => '25:00', 'intention' => str_repeat('a', 501), 'donation' => 'x', 'priest' => '', 'note' => str_repeat('n', 301)));
+same(array('time', 'intention', 'donation', 'note'), array_keys($validated['errors']), 'validate_mass reports each bad field');
+$validated = Umysly_Validator::validate_mass(array('time' => '9:30', 'intention' => '', 'donation' => '', 'priest' => '', 'note' => '  Volať\n farára  '));
+same('Volať\n farára', $validated['values']['note'], 'validate_mass cleans the note');
+$validated = Umysly_Validator::validate_mass(array('time' => '9:30', 'intention' => '', 'donation' => '', 'priest' => ''));
+same('', $validated['values']['note'], 'validate_mass note defaults to empty');
 $validated = Umysly_Validator::validate_mass(array('time' => '9:30', 'intention' => '', 'donation' => '', 'priest' => ''));
 same(array(), $validated['errors'], 'validate_mass allows empty intention');
 same('09:30', $validated['values']['time'], 'validate_mass normalises time');
@@ -106,11 +110,11 @@ $days = array(
     '2027-01-01' => day('2027-01-01', 'slávnosť', 'P. M. Bohorodička', array(mass('12:00', 'Za farníkov', '10.00', 'P. Jozef'), mass('17:30', 'Za † Annu; "Máriu", Jána', '12.50'))),
     '2027-01-04' => day('2027-01-04', '', '', array()),
     '2027-01-05' => day('2027-01-05', '', '', array(mass('12:00', '=HYPERLINK("x")'), mass('17:30', '+1 a -2 @ x'))),
-    '2027-01-06' => day('2027-01-06', 'slávnosť', 'Zjavenie Pána', array(mass('12:00', "Viac\nriadkov"))),
+    '2027-01-06' => day('2027-01-06', 'slávnosť', 'Zjavenie Pána', array(mass('12:00', "Viac\nriadkov", null, '', 'Poznámka; s "úvodzovkami"'))),
 );
 $csv = Umysly_Csv::serialize($days);
 check(0 === strncmp($csv, "\xEF\xBB\xBF", 3), 'export starts with BOM');
-check(false !== strpos($csv, "datum;typ_slavenia;nazov_slavenia;cas;umysel;milodar;knaz\r\n"), 'export header has no day name column');
+check(false !== strpos($csv, "datum;typ_slavenia;nazov_slavenia;cas;umysel;milodar;knaz;poznamka\r\n"), 'export header has the note column');
 check(false !== strpos($csv, "'=HYPERLINK"), 'export guards formulas');
 check(false !== strpos($csv, ";10;"), 'export whole donation without decimals');
 
@@ -126,6 +130,13 @@ foreach ($expected as $date => $item) {
 }
 same($expected, $parsed['days'], 'round trip preserves data');
 same(array(), $parsed['warnings'], 'round trip has no warnings: ' . json_encode($parsed['warnings']));
+
+$no_note = Umysly_Csv::parse("datum;cas;umysel\n2027-01-03;07:30;A\n");
+check(! array_key_exists('note', $no_note['days']['2027-01-03']['masses'][0]), 'a file without the note column leaves the note unset');
+$with_note = Umysly_Csv::parse("datum;cas;umysel;poznamka\n2027-01-03;07:30;A;Pozn\n");
+same('Pozn', $with_note['days']['2027-01-03']['masses'][0]['note'], 'note column is read');
+$note_only = Umysly_Csv::parse("datum;cas;umysel;poznamka\n2027-01-03;;;Pozn\n");
+check($note_only['error_count'] > 0, 'a note without a Mass time is refused');
 
 // --- CSV parsing leniency and errors --------------------------------------
 $comma = "datum,cas,umysel,milodar\n3.1.2027,7:30,Za farníkov,\"1,5\"\n";
@@ -218,6 +229,13 @@ same('3.1.', Umysly_Schedule::short_date('2027-01-03'), 'short date');
 same('10 €', Umysly_Schedule::format_donation('10.00'), 'donation format whole');
 same('12,50 €', Umysly_Schedule::format_donation('12.50'), 'donation format decimals');
 same('', Umysly_Schedule::format_donation(null), 'donation format empty');
+$donation_days = array(
+    '2027-01-03' => array('masses' => array(array('donation' => '10.10'), array('donation' => null), array('donation' => '0.20'))),
+    '2027-01-04' => array('masses' => array(array('donation' => '113.20'))),
+);
+same('123,50 €', Umysly_Schedule::format_donation_total($donation_days), 'donation total sums cents exactly');
+same('0,00 €', Umysly_Schedule::format_donation_total(array('2027-01-03' => array('masses' => array(array('donation' => null))))), 'donation total of month without donations');
+same('1 000,00 €', Umysly_Schedule::format_donation_total(array('2027-01-03' => array('masses' => array(array('donation' => '1000.00'))))), 'donation total keeps two decimals');
 same('nedeľa', Umysly_Schedule::day_label(array('date' => '2027-01-03')), 'day label is the weekday of the date');
 
 // --- Import plan -----------------------------------------------------------
@@ -246,6 +264,13 @@ same(2, $plan['days']['removed'], 'all: other years are removed too');
 
 $plan = Umysly_Import::plan($current, $current, Umysly_Import::MODE_REPLACE);
 same(array('new' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 4), $plan['masses'], 'identical data is unchanged');
+
+$noted = array('2027-01-03' => day('2027-01-03', '', '', array(mass('07:30', 'Za farníkov', null, '', 'Volať'))));
+$legacy_incoming = array('2027-01-03' => day('2027-01-03', '', '', array(array('time' => '07:30', 'intention' => 'Za farníkov', 'donation' => null, 'priest' => ''))));
+$plan = Umysly_Import::plan($legacy_incoming, $noted, Umysly_Import::MODE_MERGE);
+same(1, $plan['masses']['unchanged'], 'merge of a file without the note column keeps stored notes');
+$plan = Umysly_Import::plan($legacy_incoming, $noted, Umysly_Import::MODE_REPLACE);
+same(1, $plan['masses']['changed'], 'replace with a file without the note column drops the note');
 
 // --- db2027.csv (initial import) -------------------------------------------
 $seed_path = __DIR__ . '/../Databases/db2027.csv';
@@ -312,35 +337,49 @@ $pdf_font = new Umysly_Pdf();
 $pdf_font->add_font('regular', dirname(__DIR__) . '/umysly-omsi/fonts/NotoSans-Regular.ttf');
 check($pdf_font->text_width('regular', 10, '†') !== $pdf_font->text_width('regular', 10, '?'), 'PDF font contains a distinct dagger glyph');
 
-same('2027-01-11', Umysly_Print::week_start('2027-01-11'), 'Monday starts its own week');
-same('2027-01-11', Umysly_Print::week_start('2027-01-17'), 'Sunday belongs to the week that started on Monday');
-same('2026-12-28', Umysly_Print::week_start('2027-01-01'), 'week start crosses the year boundary');
-same('2027-01-17', Umysly_Print::week_end('2027-01-11'), 'week ends on Sunday');
-same('umysly-2027-01-11-2027-01-17.pdf', Umysly_Print::filename('2027-01-11'), 'print file name');
+same(true, Umysly_Print::is_month('2027-01'), 'month value is accepted');
+same(false, Umysly_Print::is_month('2027-13'), 'month 13 is rejected');
+same(false, Umysly_Print::is_month('2027-01-04'), 'a date is not a month');
+same('2027-01-01', Umysly_Print::month_start('2027-01'), 'month starts on the first');
+same('2028-02-29', Umysly_Print::month_end('2028-02'), 'month ends on the last day, leap year included');
+same('Umysly_január_2027.pdf', Umysly_Print::filename('2027-01'), 'print file name has the month and year');
+same('attachment; filename="Umysly_januar_2027.pdf"; filename*=UTF-8\'\'Umysly_janu%C3%A1r_2027.pdf', Umysly_Print::content_disposition('2027-01'), 'download header carries an ASCII and a UTF-8 name');
 
-$range = array('2026-12-01', '2027-12-31');
-same('2027-01-04', Umysly_Print::picker_range($range, '2026-12-30')['default'], 'default week is the next Monday on a Wednesday');
-same('2027-01-04', Umysly_Print::picker_range($range, '2026-12-28')['default'], 'default week is the following one on a Monday');
-same('2027-01-04', Umysly_Print::picker_range($range, '2027-01-03')['default'], 'default week starts the next day on a Sunday');
-same('2026-11-30', Umysly_Print::picker_range($range, '2026-05-01')['default'], 'default week is clamped to the first week of the data');
-same('2027-12-27', Umysly_Print::picker_range($range, '2028-03-01')['default'], 'default week is clamped to the last week of the data');
-same(array('from' => '2026-12-01', 'to' => '2027-12-31'), array_intersect_key(Umysly_Print::picker_range($range, '2027-01-01'), array('from' => 1, 'to' => 1)), 'picker range comes from the data');
+$months = array('2026-12-01', '2026-12-31', '2027-01-05', '2027-03-01');
+same(array('2026-12', '2027-01', '2027-03'), Umysly_Print::month_range($months, '2026-11-15')['months'], 'picker lists months from the data');
+same('2026-12', Umysly_Print::month_range($months, '2026-11-15')['default'], 'default month is the next one');
+same('2027-01', Umysly_Print::month_range($months, '2026-12-30')['default'], 'default month is January in December');
+same('2027-03', Umysly_Print::month_range($months, '2027-01-10')['default'], 'default month skips a month missing in the data');
+same('2026-12', Umysly_Print::month_range($months, '2026-05-01')['default'], 'default month is clamped to the first month of the data');
+same('2027-03', Umysly_Print::month_range($months, '2028-03-01')['default'], 'default month is clamped to the last month of the data');
 
 $print_days = array(
     '2027-01-04' => day('2027-01-04', '', '', array()),
     '2027-01-05' => day('2027-01-05', 'spomienka', 'Sv. Šimon', array(mass('17:30', 'Za † Štefana Žiaka', '12.50'), mass('18:30', str_repeat('Dlhý úmysel ', 40) . str_repeat('x', 400), '10.00'))),
+    '2027-01-06' => day('2027-01-06', '', '', array(mass('17:30', ''))),
 );
-$print_pdf = Umysly_Print::week_pdf($print_days, '2027-01-04');
-check(0 === strpos($print_pdf, '%PDF-1.4') && false !== strpos($print_pdf, '%%EOF'), 'week PDF is a PDF document');
-same(1, preg_match_all('/\/Type \/Page \/Parent/', $print_pdf), 'a week with long text still fits on one page');
-check(false !== strpos($print_pdf, '/MediaBox [0 0 595.276 841.89]'), 'week PDF is A4');
+$print_pdf = Umysly_Print::month_pdf($print_days, '2027-01');
+check(0 === strpos($print_pdf, '%PDF-1.4') && false !== strpos($print_pdf, '%%EOF'), 'month PDF is a PDF document');
+same(3, preg_match_all('/\/Type \/Page \/Parent/', $print_pdf), 'a month is split into three pages');
+check(false !== strpos($print_pdf, '/MediaBox [0 0 595.276 841.89]'), 'month PDF is A4');
+
+$print_two = array_slice($print_days, 0, 2, true);
+same(2, preg_match_all('/\/Type \/Page \/Parent/', Umysly_Print::month_pdf($print_two, '2027-01')), 'two days cannot fill more than two pages');
+
+if (isset($december['days'])) {
+    $december_pdf = Umysly_Print::month_pdf($december['days'], '2026-12');
+    same(3, preg_match_all('/\/Type \/Page \/Parent/', $december_pdf), 'December 2026 fits on three pages');
+    if (false !== getenv('UMYSLY_PDF_OUT') && '' !== getenv('UMYSLY_PDF_OUT')) {
+        file_put_contents(getenv('UMYSLY_PDF_OUT'), $december_pdf);
+    }
+}
 
 $print_many = array();
-for ($i = 0; $i < 7; $i++) {
-    $date = (new DateTimeImmutable('2027-01-04'))->modify("+$i days")->format('Y-m-d');
+for ($i = 0; $i < 31; $i++) {
+    $date = (new DateTimeImmutable('2027-01-01'))->modify("+$i days")->format('Y-m-d');
     $print_many[$date] = day($date, '', '', array_fill(0, 6, mass('17:30', str_repeat('Veľmi dlhý úmysel ', 60))));
 }
-check(preg_match_all('/\/Type \/Page \/Parent/', Umysly_Print::week_pdf($print_many, '2027-01-04')) > 1, 'an impossible amount of text continues on the next page');
+check(preg_match_all('/\/Type \/Page \/Parent/', Umysly_Print::month_pdf($print_many, '2027-01')) > 3, 'an impossible amount of text continues on extra pages');
 
 echo "\nPassed: {$GLOBALS['passed']}, failed: {$GLOBALS['failed']}\n";
 exit($GLOBALS['failed'] > 0 ? 1 : 0);

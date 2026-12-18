@@ -17,6 +17,7 @@ class Umysly_Validator
     const MAX_INTENTION = 500;
     const MAX_CELEBRATION = 190;
     const MAX_PRIEST = 120;
+    const MAX_NOTE = 300;
     const MAX_DONATION = 99999.99;
 
     /** Celebration types that are shown with a day; an ordinary day ("bežný deň") has an empty type. */
@@ -213,7 +214,7 @@ class Umysly_Validator
     /**
      * Validate the editable fields of a Mass.
      *
-     * @param array<string, mixed> $input time, intention, donation, priest
+     * @param array<string, mixed> $input time, intention, donation, priest, note (optional)
      * @return array{values:array<string,mixed>,errors:array<string,string>}
      */
     public static function validate_mass(array $input)
@@ -243,12 +244,18 @@ class Umysly_Validator
             $errors['priest'] = sprintf('Meno kňaza môže mať najviac %d znakov.', self::MAX_PRIEST);
         }
 
+        $note = self::clean_text($input['note'] ?? '');
+        if (self::length($note) > self::MAX_NOTE) {
+            $errors['note'] = sprintf('Poznámka môže mať najviac %d znakov.', self::MAX_NOTE);
+        }
+
         return array(
             'values' => array(
                 'time' => $time,
                 'intention' => $intention,
                 'donation' => $donation,
                 'priest' => $priest,
+                'note' => $note,
             ),
             'errors' => $errors,
         );

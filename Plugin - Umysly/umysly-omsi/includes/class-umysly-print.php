@@ -1,8 +1,9 @@
 <?php
 
 /**
- * Printable week sheet: one Monday-Sunday week as an A4 PDF in the layout of the former Excel workbook
- * (date, time, intentions, donation, "served by"). Black and white only.
+ * Printable month sheet: one calendar month as an A4 PDF in the layout of the former Excel workbook
+ * (date, time, intentions, donation, "served by"), split into exactly three pages whose days are
+ * balanced by their height. Black and white only.
  */
 
 if (! defined('ABSPATH')) {
@@ -21,6 +22,7 @@ class Umysly_Print
     const TITLE_HEIGHT = 28.0;
     const SUBTITLE_HEIGHT = 20.0;
     const HEADER_HEIGHT = 20.0;
+    const PAGES = 3;
     const MIN_SCALE = 0.55;
     const MAX_ROW_STRETCH = 40.0;
     const LINE_HEIGHT = 1.28;
@@ -36,66 +38,93 @@ class Umysly_Print
     );
 
     /**
-     * @param string $date YYYY-MM-DD
-     * @return string The Monday of the week that contains the date.
+     * @param mixed $month
+     * @return bool Whether the value is a month in the form YYYY-MM.
      */
-    public static function week_start($date)
+    public static function is_month($month)
     {
-        $day = new DateTimeImmutable($date, new DateTimeZone('UTC'));
-
-        return $day->modify('-' . ((int) $day->format('N') - 1) . ' days')->format('Y-m-d');
+        return is_string($month) && 1 === preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month);
     }
 
     /**
-     * @param string $monday YYYY-MM-DD
-     * @return string The Sunday of that week.
+     * @param string $month YYYY-MM
+     * @return string First day of the month, YYYY-MM-DD.
      */
-    public static function week_end($monday)
+    public static function month_start($month)
     {
-        return (new DateTimeImmutable($monday, new DateTimeZone('UTC')))->modify('+6 days')->format('Y-m-d');
+        return $month . '-01';
     }
 
     /**
-     * Range of the week picker and the week that is selected first: the nearest Monday after today,
-     * moved into the range of dates that exist in the database.
+     * @param string $month YYYY-MM
+     * @return string Last day of the month, YYYY-MM-DD.
+     */
+    public static function month_end($month)
+    {
+        return (new DateTimeImmutable($month . '-01', new DateTimeZone('UTC')))->modify('last day of this month')->format('Y-m-d');
+    }
+
+    /**
+     * Months offered by the print dialog and the one that is selected first: the month after the current
+     * one, moved to the nearest month that exists in the database.
      *
      * @param string[] $dates Dates (YYYY-MM-DD) present in the database.
      * @param string $today YYYY-MM-DD in the site time zone.
-     * @return array{from:string,to:string,default:string}
+     * @return array{months:string[],default:string}
      */
-    public static function picker_range(array $dates, $today)
+    public static function month_range(array $dates, $today)
     {
-        $first = empty($dates) ? $today : min($dates);
-        $last = empty($dates) ? $today : max($dates);
+        $months = array_values(array_unique(array_map(static function ($date) {
+            return substr($date, 0, 7);
+        }, $dates)));
+        sort($months);
 
-        $day = new DateTimeImmutable($today, new DateTimeZone('UTC'));
-        $next = $day->modify('+' . (8 - (int) $day->format('N')) . ' days')->format('Y-m-d');
-        $default = max(self::week_start($first), min($next, self::week_start($last)));
+        $next = (new DateTimeImmutable(substr($today, 0, 7) . '-01', new DateTimeZone('UTC')))->modify('+1 month')->format('Y-m');
+        $default = empty($months) ? $next : end($months);
+        foreach ($months as $month) {
+            if ($month >= $next) {
+                $default = $month;
+                break;
+            }
+        }
 
-        return array('from' => $first, 'to' => $last, 'default' => $default);
+        return array('months' => $months, 'default' => $default);
     }
 
     /**
-     * @param string $monday YYYY-MM-DD
-     * @return string
+     * @param string $month YYYY-MM
+     * @return string e.g. "Umysly_január_2027.pdf"
      */
-    public static function filename($monday)
+    public static function filename($month)
     {
-        return 'umysly-' . $monday . '-' . self::week_end($monday) . '.pdf';
+        return 'Umysly_' . Umysly_Schedule::MONTHS[(int) substr($month, 5, 2)] . '_' . substr($month, 0, 4) . '.pdf';
     }
 
     /**
-     * @param array<string, array> $days Days of the week keyed by date.
-     * @param string $monday YYYY-MM-DD
+     * @param string $month YYYY-MM
+     * @return string Content-Disposition value with an ASCII fallback and the exact UTF-8 name.
+     */
+    public static function content_disposition($month)
+    {
+        $name = self::filename($month);
+        $ascii = preg_replace('/[^A-Za-z0-9_.-]/', '', strtr($name, array(
+            'á' => 'a', 'ä' => 'a', 'é' => 'e', 'í' => 'i', 'ú' => 'u', 'ô' => 'o', 'ó' => 'o', 'ý' => 'y',
+        )));
+
+        return 'attachment; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($name);
+    }
+
+    /**
+     * @param array<string, array> $days Days of the month keyed by date.
+     * @param string $month YYYY-MM
      * @return string The PDF file.
      * @throws RuntimeException When a font cannot be loaded.
      */
-    public static function week_pdf(array $days, $monday)
+    public static function month_pdf(array $days, $month)
     {
         ksort($days);
-        $range = Umysly_Schedule::short_date($monday) . ' – ' . Umysly_Schedule::long_date(self::week_end($monday));
 
-        $pdf = new Umysly_Pdf('Úmysly svätých omší ' . $range);
+        $pdf = new Umysly_Pdf('Úmysly svätých omší ' . Umysly_Schedule::month_label($month));
         $fonts = dirname(__DIR__) . '/fonts/';
         $pdf->add_font('regular', $fonts . 'NotoSans-Regular.ttf');
         $pdf->add_font('bold', $fonts . 'NotoSans-Bold.ttf');
@@ -103,37 +132,110 @@ class Umysly_Print
         $top = self::MARGIN + self::TITLE_HEIGHT + self::SUBTITLE_HEIGHT + self::HEADER_HEIGHT;
         $available = self::PAGE_HEIGHT - self::MARGIN - $top;
 
-        // Shrink the type until the whole week fits on one page.
+        // Shrink the type until the days split into three pages that all fit.
         $scale = 1.0;
         do {
             $blocks = array();
             foreach ($days as $day) {
                 $blocks[] = self::block($pdf, $day, $scale);
             }
-            $total = array_sum(array_column($blocks, 'height'));
-            if ($total <= $available || $scale <= self::MIN_SCALE) {
+            $groups = self::balance($blocks, self::PAGES);
+            $fits = true;
+            foreach ($groups as $group) {
+                $fits = $fits && array_sum(array_column($group, 'height')) <= $available;
+            }
+            if ($fits || $scale <= self::MIN_SCALE) {
                 break;
             }
             $scale = max(self::MIN_SCALE, $scale - 0.025);
         } while (true);
 
-        $pages = array(array());
-        $used = 0.0;
-        foreach ($blocks as $block) {
-            if (! empty($pages[count($pages) - 1]) && $used + $block['height'] > $available) {
-                $pages[] = array();
-                $used = 0.0;
+        // At the smallest type a page that is still too full continues on an extra page.
+        $pages = array();
+        foreach ($groups as $group) {
+            $page = array();
+            $used = 0.0;
+            foreach ($group as $block) {
+                if (! empty($page) && $used + $block['height'] > $available) {
+                    $pages[] = $page;
+                    $page = array();
+                    $used = 0.0;
+                }
+                $page[] = $block;
+                $used += $block['height'];
             }
-            $pages[count($pages) - 1][] = $block;
-            $used += $block['height'];
+            $pages[] = $page;
         }
 
         foreach ($pages as $index => $page_blocks) {
+            $range = Umysly_Schedule::short_date($page_blocks[0]['date']) . ' – ' . Umysly_Schedule::long_date($page_blocks[count($page_blocks) - 1]['date']);
             $pdf->add_page(self::PAGE_WIDTH, self::PAGE_HEIGHT);
-            self::draw_page($pdf, $page_blocks, $range, $index + 1, count($pages), $top, $available, $scale);
+            self::draw_page($pdf, $page_blocks, $range, $top, $available, $scale);
         }
 
         return $pdf->output();
+    }
+
+    /**
+     * Split consecutive days into the given number of pages so that the fullest page is as empty as
+     * possible; among equal splits the one with the most even pages wins.
+     *
+     * @param array<int, array<string, mixed>> $blocks Measured days in date order.
+     * @param int $pages
+     * @return array<int, array<int, array<string, mixed>>> Non-empty groups of days.
+     */
+    private static function balance(array $blocks, $pages)
+    {
+        $count = count($blocks);
+        $pages = max(1, min($pages, $count));
+        if (1 === $pages) {
+            return array($blocks);
+        }
+
+        $sums = array(0.0);
+        foreach ($blocks as $block) {
+            $sums[] = end($sums) + $block['height'];
+        }
+
+        $best = null;
+        $cuts_for = static function ($pages, $count) {
+            // All ways to choose $pages - 1 cut positions between days.
+            $result = array(array());
+            for ($c = 0; $c < $pages - 1; $c++) {
+                $next = array();
+                foreach ($result as $cuts) {
+                    $from = empty($cuts) ? 1 : end($cuts) + 1;
+                    $to = $count - ($pages - 1 - $c);
+                    for ($cut = $from; $cut <= $to; $cut++) {
+                        $next[] = array_merge($cuts, array($cut));
+                    }
+                }
+                $result = $next;
+            }
+
+            return $result;
+        };
+
+        foreach ($cuts_for($pages, $count) as $cuts) {
+            $bounds = array_merge(array(0), $cuts, array($count));
+            $largest = 0.0;
+            $squares = 0.0;
+            for ($i = 0; $i < $pages; $i++) {
+                $height = $sums[$bounds[$i + 1]] - $sums[$bounds[$i]];
+                $largest = max($largest, $height);
+                $squares += $height * $height;
+            }
+            if (null === $best || $largest < $best['largest'] - 0.001 || (abs($largest - $best['largest']) <= 0.001 && $squares < $best['squares'])) {
+                $best = array('largest' => $largest, 'squares' => $squares, 'bounds' => $bounds);
+            }
+        }
+
+        $groups = array();
+        for ($i = 0; $i < $pages; $i++) {
+            $groups[] = array_slice($blocks, $best['bounds'][$i], $best['bounds'][$i + 1] - $best['bounds'][$i]);
+        }
+
+        return $groups;
     }
 
     /**
@@ -208,6 +310,7 @@ class Umysly_Print
         }
 
         return array(
+            'date' => $day['date'],
             'rows' => $rows,
             'masses' => $masses,
             'date_lines' => $date_lines,
@@ -249,14 +352,12 @@ class Umysly_Print
      * @param Umysly_Pdf $pdf
      * @param array<int, array<string, mixed>> $blocks
      * @param string $range
-     * @param int $number
-     * @param int $count
      * @param float $top Top of the first table row.
      * @param float $available Height available for table rows.
      * @param float $scale
      * @return void
      */
-    private static function draw_page(Umysly_Pdf $pdf, array $blocks, $range, $number, $count, $top, $available, $scale)
+    private static function draw_page(Umysly_Pdf $pdf, array $blocks, $range, $top, $available, $scale)
     {
         $columns = self::columns();
         $left = self::MARGIN;
@@ -280,9 +381,9 @@ class Umysly_Print
         $pdf->line($left, $title_y, $right, $title_y, 1.4);
         $pdf->line($left, $title_y + self::TITLE_HEIGHT, $right, $title_y + self::TITLE_HEIGHT, 1.4);
 
-        // Subtitle with the week.
+        // Subtitle with the days on this page.
         $subtitle_label = 'Úmysly svätých omší';
-        $subtitle_range = '  ·  ' . $range . ($count > 1 ? '  ·  strana ' . $number . '/' . $count : '');
+        $subtitle_range = '  ·  ' . $range;
         $subtitle_width = $pdf->text_width('bold', 10.5, $subtitle_label) + $pdf->text_width('regular', 10.5, $subtitle_range);
         $x = $left + ($width - $subtitle_width) / 2;
         $baseline = $title_y + self::TITLE_HEIGHT + self::SUBTITLE_HEIGHT / 2 + self::CAP_HEIGHT * 10.5 / 2;

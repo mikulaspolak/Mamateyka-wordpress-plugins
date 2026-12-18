@@ -61,14 +61,13 @@ class Umysly_Admin_Frontend
             return self::notice('Databáza je zatiaľ prázdna. Importujte súbor CSV v administrácii WordPressu (Úmysly omší → Import / Export).');
         }
 
-        $print = Umysly_Print::picker_range(array_keys($all_days), $today);
+        $print = Umysly_Print::month_range(array_keys($all_days), $today);
 
         $output = '<div class="umysly-admin" data-umysly-admin'
             . ' data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"'
             . ' data-nonce="' . esc_attr(wp_create_nonce(self::nonce_action($page_id))) . '"'
             . ' data-page-id="' . (int) $page_id . '"'
-            . ' data-print-from="' . esc_attr($print['from']) . '"'
-            . ' data-print-to="' . esc_attr($print['to']) . '"'
+            . ' data-print-months="' . esc_attr(implode(',', $print['months'])) . '"'
             . ' data-print-default="' . esc_attr($print['default']) . '">'
             . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today))
             . '<dialog class="umysly-admin__dialog" data-umysly-dialog aria-labelledby="umysly-dialog-title"></dialog>'
@@ -120,7 +119,7 @@ class Umysly_Admin_Frontend
             . '<input name="post_password" id="' . esc_attr($field_id) . '" type="password" required'
             . ' autocomplete="current-password" placeholder="Zadajte heslo"' . ($wrong ? ' aria-invalid="true"' : '') . '>'
             . ($wrong ? '<p class="umysly-password-gate__error" role="alert">Heslo nie je správne. Skúste to znova.</p>' : '')
-            . '<button type="submit">Zobraziť správu</button>'
+            . '<button type="submit">Zobraziť úmysly</button>'
             . '</form></div></div></section>';
     }
 
@@ -227,10 +226,11 @@ class Umysly_Admin_Frontend
 
         // The priest is a hidden value that this UI never shows or changes.
         $validated = Umysly_Validator::validate_mass(array(
-            'time' => null === $before ? self::post('time') : $before['time'],
+            'time' => self::post('time'),
             'intention' => self::post('intention'),
             'donation' => self::post('donation'),
             'priest' => '',
+            'note' => self::post('note'),
         ));
         if (! empty($validated['errors'])) {
             self::fail('Skontrolujte zvýraznené polia.', 422, $validated['errors']);
@@ -243,7 +243,6 @@ class Umysly_Admin_Frontend
         Umysly_Snapshots::ensure_daily();
 
         if ($mass_id > 0) {
-            // Existing Mass times are immutable through the editor.
             $values['priest'] = $before['priest'];
             if (Umysly_Import::mass_values($before) === Umysly_Import::mass_values($values)) {
                 self::respond($before['date'], 'Bez zmeny.');
@@ -329,7 +328,7 @@ class Umysly_Admin_Frontend
     }
 
     /**
-     * Send the printable PDF of one Monday-Sunday week as a download. Errors are answered as JSON.
+     * Send the printable PDF of one calendar month as a download. Errors are answered as JSON.
      *
      * @return void
      */
@@ -337,19 +336,18 @@ class Umysly_Admin_Frontend
     {
         self::guard();
 
-        $date = Umysly_Validator::normalize_date(self::post('week'));
-        if (null === $date) {
-            self::fail('Neplatný týždeň.', 400);
+        $month = self::post('month');
+        if (! Umysly_Print::is_month($month)) {
+            self::fail('Neplatný mesiac.', 400);
         }
 
-        $monday = Umysly_Print::week_start($date);
-        $days = Umysly_DB::get_days($monday, Umysly_Print::week_end($monday));
+        $days = Umysly_DB::get_days(Umysly_Print::month_start($month), Umysly_Print::month_end($month));
         if (empty($days)) {
-            self::fail('Pre tento týždeň nie sú v databáze žiadne dni.', 404);
+            self::fail('Pre tento mesiac nie sú v databáze žiadne dni.', 404);
         }
 
         try {
-            $pdf = Umysly_Print::week_pdf($days, $monday);
+            $pdf = Umysly_Print::month_pdf($days, $month);
         } catch (RuntimeException $exception) {
             self::fail('PDF sa nepodarilo vytvoriť: ' . $exception->getMessage(), 500);
         }
@@ -360,7 +358,7 @@ class Umysly_Admin_Frontend
         }
         nocache_headers();
         header('Content-Type: application/pdf');
-        header('Content-Disposition: attachment; filename="' . Umysly_Print::filename($monday) . '"');
+        header('Content-Disposition: ' . Umysly_Print::content_disposition($month));
         header('Content-Length: ' . strlen($pdf));
         header('X-Content-Type-Options: nosniff');
         echo $pdf; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary PDF.

@@ -87,11 +87,19 @@ class Umysly_Import
                 if (! isset($stored_masses[$mass['time']])) {
                     $plan['masses']['new']++;
                     self::sample($plan, 'new', $date, $mass);
-                } elseif (self::mass_values($mass) === self::mass_values($stored_masses[$mass['time']])) {
-                    $plan['masses']['unchanged']++;
                 } else {
-                    $plan['masses']['changed']++;
-                    self::sample($plan, 'changed', $date, $mass);
+                    $incoming_values = self::mass_values($mass);
+                    // A merge from a file without the note column leaves the stored note untouched.
+                    if (self::MODE_MERGE === $mode && ! array_key_exists('note', $mass)) {
+                        $incoming_values['note'] = (string) ($stored_masses[$mass['time']]['note'] ?? '');
+                    }
+
+                    if ($incoming_values === self::mass_values($stored_masses[$mass['time']])) {
+                        $plan['masses']['unchanged']++;
+                    } else {
+                        $plan['masses']['changed']++;
+                        self::sample($plan, 'changed', $date, $mass);
+                    }
                 }
             }
 
@@ -149,6 +157,7 @@ class Umysly_Import
             'intention' => (string) $mass['intention'],
             'donation' => $donation,
             'priest' => (string) ($mass['priest'] ?? ''),
+            'note' => (string) ($mass['note'] ?? ''),
         );
     }
 

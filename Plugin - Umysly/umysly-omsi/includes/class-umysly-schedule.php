@@ -77,6 +77,27 @@ class Umysly_Schedule
     }
 
     /**
+     * Sum of all donations of one month, always with two decimals (e.g. "123,50 €").
+     * Summed in cents so floating point errors cannot creep in.
+     *
+     * @param array<string, array> $days Days of one month.
+     * @return string
+     */
+    public static function format_donation_total(array $days)
+    {
+        $cents = 0;
+        foreach ($days as $day) {
+            foreach ($day['masses'] as $mass) {
+                if (null !== $mass['donation'] && '' !== $mass['donation']) {
+                    $cents += (int) round(((float) $mass['donation']) * 100);
+                }
+            }
+        }
+
+        return number_format($cents / 100, 2, ',', ' ') . ' €';
+    }
+
+    /**
      * A month is complete once it has at least one Mass and every Mass has an intention.
      *
      * @param array{masses:int,missing:int} $stats
