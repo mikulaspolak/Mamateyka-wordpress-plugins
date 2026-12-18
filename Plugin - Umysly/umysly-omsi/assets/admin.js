@@ -1808,10 +1808,12 @@
       setText('[data-stat-note="masses"]', "v " + rows.length + " mesiacoch");
       setText('[data-stat="fill"]', masses ? percent(filled, masses) + " %" : "–");
       setText('[data-stat-note="fill"]', formatNumber(filled) + " z " + formatNumber(masses) + " omší má úmysel");
-      setText('[data-stat="donations"]', formatEuro(sum(rows, "donations")));
+      // Average of the non-zero donations only, so Masses without a donation do not pull it down.
+      var donated = sum(rows, "donated");
+      setText('[data-stat="avgdonation"]', donated ? formatEuro(sum(rows, "donations") / donated) : "–");
       setText(
-        '[data-stat-note="donations"]',
-        masses ? "priemer " + formatEuro(sum(rows, "donations") / rows.length) + " mesačne" : "",
+        '[data-stat-note="avgdonation"]',
+        donated ? "z " + formatNumber(donated) + " omší s milodarom" : "žiadne milodary",
       );
       setText('[data-stat="incomplete"]', formatNumber(incomplete.length));
       setText('[data-stat-note="incomplete"]', "z " + rows.length + " mesiacov");
@@ -1821,11 +1823,14 @@
         general.pending ? "čakajú v priemere " + days(general.avg_pending_days) : "nič nečaká",
       );
       setText('[data-stat="served"]', formatNumber(served));
+      setText('[data-stat-note="served"]', "v zvolenom období");
       setText(
-        '[data-stat-note="served"]',
-        general.avg_served_days === null
-          ? ""
-          : "odslúženie trvalo v priemere " + days(general.avg_served_days),
+        '[data-stat="wait"]',
+        served ? days(Math.round(sum(rows, "general_wait_days") / served)) : "–",
+      );
+      setText(
+        '[data-stat-note="wait"]',
+        served ? "od zadania po odslúženie, z " + formatNumber(served) + " úmyslov" : "zatiaľ nič odslúžené",
       );
 
       fillTable(statsRoot.querySelector("[data-umysly-stats-rows]"), rows, function (row) {
@@ -1853,44 +1858,6 @@
         total.appendChild(el("th", { text: text }));
       });
       foot.appendChild(total);
-
-      var top = rows
-        .filter(function (row) {
-          return row.donations > 0;
-        })
-        .sort(function (a, b) {
-          return b.donations - a.donations;
-        })
-        .slice(0, 10);
-      var topBody = statsRoot.querySelector("[data-umysly-stats-top]");
-      fillTable(topBody, top, function (row) {
-        return [String(top.indexOf(row) + 1), monthLabel(row.month), formatEuro(row.donations)];
-      });
-      if (!top.length) {
-        topBody.appendChild(el("tr", {}, [el("td", { text: "Zatiaľ nie sú zadané milodary.", colspan: 3 })]));
-      }
-
-      var list = statsRoot.querySelector("[data-umysly-stats-incomplete]");
-      list.textContent = "";
-      incomplete.forEach(function (row) {
-        var missing = row.masses - row.filled;
-        var link = el("a", {
-          href: "#kalendar",
-          "data-umysly-open-month": row.month,
-          text: monthLabel(row.month),
-        });
-        list.appendChild(
-          el("li", {}, [
-            link,
-            el("span", {
-              text: row.masses ? " – chýba " + missing + " z " + row.masses + " úmyslov" : " – žiadne omše",
-            }),
-          ]),
-        );
-      });
-      if (!incomplete.length) {
-        list.appendChild(el("li", { text: "Všetky mesiace majú zadané úmysly." }));
-      }
     }
 
     function drawChart(name, type, labels, datasets, yMax, yUnit) {
@@ -1992,19 +1959,6 @@
     }
 
     statsRender = render;
-    statsRoot.addEventListener("click", function (event) {
-      var link = event.target.closest("[data-umysly-open-month]");
-      if (!link) {
-        return;
-      }
-      event.preventDefault();
-      var month = link.getAttribute("data-umysly-open-month");
-      window.location.hash = "#kalendar";
-      var option = widget.querySelector('[data-umysly-intentions-month-option][data-month="' + month + '"]');
-      if (option) {
-        option.click();
-      }
-    });
     picker.addEventListener("change", render);
     render();
     loadChartLibrary(statsRoot.getAttribute("data-chart-src")).then(

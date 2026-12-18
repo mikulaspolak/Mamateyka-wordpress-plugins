@@ -31,8 +31,10 @@ class Umysly_Stats
                 'masses' => 0,
                 'filled' => 0,
                 'donations' => 0.0,
+                'donated' => 0,
                 'general_served' => 0,
                 'general_donations' => 0.0,
+                'general_wait_days' => 0,
             );
         };
 
@@ -46,27 +48,27 @@ class Umysly_Stats
                 if ('' !== trim((string) $mass['intention'])) {
                     $months[$month]['filled']++;
                 }
-                if (isset($mass['donation']) && null !== $mass['donation']) {
+                if (isset($mass['donation']) && (float) $mass['donation'] > 0) {
                     $months[$month]['donations'] += (float) $mass['donation'];
+                    $months[$month]['donated']++;
                 }
             }
         }
 
         $pending = 0;
         $pending_days = 0;
-        $served_days = 0;
         foreach ($general as $item) {
             if (null === $item['served_date']) {
                 $pending++;
                 $pending_days += self::days_between($item['received_date'], $today);
                 continue;
             }
-            $served_days += self::days_between($item['received_date'], $item['served_date']);
             $month = substr($item['served_date'], 0, 7);
             if (! isset($months[$month])) {
                 $months[$month] = $blank($month);
             }
             $months[$month]['general_served']++;
+            $months[$month]['general_wait_days'] += self::days_between($item['received_date'], $item['served_date']);
             if (null !== $item['donation']) {
                 $months[$month]['general_donations'] += (float) $item['donation'];
             }
@@ -98,7 +100,6 @@ class Umysly_Stats
                 'served' => $served,
                 'all' => count($general),
                 'avg_pending_days' => $pending > 0 ? (int) round($pending_days / $pending) : null,
-                'avg_served_days' => $served > 0 ? (int) round($served_days / $served) : null,
             ),
         );
     }

@@ -111,10 +111,11 @@ class Umysly_Admin_Views
         $cards = array(
             'masses' => 'Omše',
             'fill' => 'Obsadenosť úmyslov',
-            'donations' => 'Milodary z omší',
+            'avgdonation' => 'Priemerný milodar za omšu',
             'incomplete' => 'Neúplné mesiace',
             'pending' => 'Čakajúce všeobecné úmysly',
             'served' => 'Odslúžené všeobecné úmysly',
+            'wait' => 'Priemerná doba čakania na všeobecný úmysel',
         );
         $output .= '<div class="umysly-stats__cards">';
         foreach ($cards as $key => $label) {
@@ -138,19 +139,13 @@ class Umysly_Admin_Views
                 . '</section>';
         }
 
-        return $output . '</div><div class="umysly-stats__tables">'
+        return $output . '</div>'
             . '<section class="umysly-stats__panel"><h3>Prehľad po mesiacoch</h3>'
             . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table"><thead><tr>'
             . '<th scope="col">Mesiac</th><th scope="col">Omše</th><th scope="col">S úmyslom</th><th scope="col">Obsadenosť</th>'
             . '<th scope="col">Milodary</th><th scope="col">Odslúžené všeobecné</th>'
             . '</tr></thead><tbody data-umysly-stats-rows></tbody><tfoot data-umysly-stats-total></tfoot></table></div></section>'
-            . '<section class="umysly-stats__panel"><h3>Top 10 mesiacov podľa milodarov</h3>'
-            . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table"><thead><tr>'
-            . '<th scope="col">#</th><th scope="col">Mesiac</th><th scope="col">Milodary</th>'
-            . '</tr></thead><tbody data-umysly-stats-top></tbody></table></div></section>'
-            . '<section class="umysly-stats__panel"><h3>Mesiace s chýbajúcimi úmyslami</h3>'
-            . '<ul class="umysly-stats__list" data-umysly-stats-incomplete></ul></section>'
-            . '</div></div>';
+            . '</div>';
     }
 
     /**
