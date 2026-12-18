@@ -1596,6 +1596,22 @@
   // back button, bookmarks and shared links work without reloading the page.
   var app = root.querySelector("[data-umysly-app]");
   if (app) {
+    var scroller = app.querySelector("[data-umysly-scroll]");
+
+    // The console fills the whole screen. It moves to <body> so that no transform or overflow of the
+    // theme can break its fixed position, and the page behind it is made inert.
+    document.body.appendChild(root);
+    document.documentElement.classList.add("umysly-app-open");
+    Array.prototype.forEach.call(document.body.children, function (child) {
+      if (
+        child !== root &&
+        child.id !== "wpadminbar" &&
+        !/^(SCRIPT|STYLE|LINK|NOSCRIPT)$/.test(child.tagName)
+      ) {
+        child.setAttribute("inert", "");
+      }
+    });
+
     var sections = Array.prototype.slice.call(
       app.querySelectorAll("[data-umysly-section]"),
     );
@@ -1637,10 +1653,7 @@
         var active = sections.filter(function (section) {
           return !section.hidden;
         })[0];
-        var top = app.getBoundingClientRect().top;
-        if (top < 0) {
-          window.scrollTo({ top: window.pageYOffset + top - 16 });
-        }
+        scroller.scrollTop = 0;
         if (active) {
           active.focus({ preventScroll: true });
         }

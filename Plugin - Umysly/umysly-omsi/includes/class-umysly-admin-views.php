@@ -34,7 +34,7 @@ class Umysly_Admin_Views
         $keys = array_keys(self::SECTIONS);
         $output = '<div class="umysly-app" data-umysly-app data-default-section="' . esc_attr($keys[0]) . '">'
             . self::nav($badges)
-            . '<div class="umysly-app__main">';
+            . '<div class="umysly-app__main" data-umysly-scroll>';
 
         foreach (self::SECTIONS as $key => $label) {
             $output .= '<section class="umysly-app__section" id="umysly-section-' . esc_attr($key) . '"'
@@ -53,7 +53,12 @@ class Umysly_Admin_Views
      */
     private static function nav(array $badges)
     {
-        $output = '<nav class="umysly-app__nav" aria-label="Sekcie správy úmyslov"><ul>';
+        $output = '<nav class="umysly-app__nav" aria-label="Sekcie správy úmyslov">'
+            . '<div class="umysly-app__brand">'
+            . '<svg class="umysly-app__brand-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"'
+            . ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+            . '<path d="M24 3v8M20.5 6.5h7M24 11l9 8v8H15v-8zM9 27h30v16H9zM21 43V34a3 3 0 0 1 6 0v9M18 19.5v.01M30 19.5v.01"/>'
+            . '</svg><strong>Mamateyka</strong><span>SPRÁVA OMŠÍ</span></div><ul>';
         foreach (self::SECTIONS as $key => $label) {
             $badge = isset($badges[$key]) && '' !== $badges[$key]
                 ? '<span class="umysly-app__badge" data-umysly-badge="' . esc_attr($key) . '">' . esc_html($badges[$key]) . '</span>'
@@ -65,7 +70,11 @@ class Umysly_Admin_Views
                 . '</a></li>';
         }
 
-        return $output . '</ul></nav>';
+        return $output . '</ul>'
+            . '<a class="umysly-app__link umysly-app__back" href="' . esc_url(home_url('/')) . '">'
+            . '<svg class="umysly-app__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"'
+            . ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6H5.5v13H10M15 8l4 4-4 4M19 12H9"/></svg>'
+            . '<span class="umysly-app__label">Späť na web</span></a></nav>';
     }
 
     /**
@@ -75,7 +84,7 @@ class Umysly_Admin_Views
      */
     public static function header($title, $lead = '')
     {
-        return '<header class="umysly-app__header"><h2>' . esc_html($title) . '</h2>'
+        return '<header class="umysly-app__header"><p class="umysly-app__eyebrow">ÚMYSLY SVÄTÝCH OMŠÍ</p><h2>' . esc_html($title) . '</h2>'
             . ('' !== $lead ? '<p>' . esc_html($lead) . '</p>' : '')
             . '</header>';
     }

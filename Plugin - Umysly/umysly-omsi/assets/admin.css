@@ -22,26 +22,76 @@
   border-radius: 24px;
 }
 
-/* Console layout: side navigation on desktop, bottom bar on small screens */
+/* Console layout: a full-screen app. Dark side navigation on the left edge, bottom bar on small screens. */
+html.umysly-app-open,
+html.umysly-app-open body {
+  overflow: hidden;
+}
+
 .umysly-app {
+  position: fixed;
+  z-index: 99990;
+  inset: 0;
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  background: linear-gradient(160deg, #f4f8fb 0%, #e9f0f6 100%);
+  color: #1d2630;
+}
+
+.admin-bar .umysly-app {
+  top: 32px;
+}
+
+@media (max-width: 782px) {
+  .admin-bar .umysly-app {
+    top: 46px;
+  }
 }
 
 .umysly-app__nav {
-  position: sticky;
-  top: 1rem;
-  padding: 0.6rem;
-  border: 1px solid #d6e0e6;
-  border-radius: 12px;
-  background: #fff;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 1.4rem 0.8rem 1rem;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #46708f 0%, #2c4a64 100%);
+  color: #fff;
+}
+
+.umysly-app__brand {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0 0.4rem 1.1rem;
+  padding: 0 0 1.2rem;
+  border-bottom: 1px solid rgb(255 255 255 / 16%);
+  justify-items: center;
+  text-align: center;
+}
+
+.umysly-app__brand-icon {
+  width: 3.2rem;
+  height: 3.2rem;
+  margin-bottom: 0.35rem;
+}
+
+.umysly-app__brand strong {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.umysly-app__brand span {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  opacity: 0.75;
 }
 
 .umysly-app__nav ul {
   display: grid;
-  gap: 0.2rem;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -50,11 +100,11 @@
 .umysly-app__link {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.75rem;
   min-height: 46px;
-  padding: 0.5rem 0.75rem;
-  border-radius: 8px;
-  color: #36576c;
+  padding: 0.5rem 0.85rem;
+  border-radius: 10px;
+  color: rgb(255 255 255 / 88%);
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
@@ -64,17 +114,19 @@
 }
 
 .umysly-app__link:hover {
-  background: #edf4f7;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
 }
 
 .umysly-app__link:focus-visible {
-  outline: 3px solid rgb(83 120 145 / 35%);
+  outline: 3px solid rgb(255 255 255 / 55%);
   outline-offset: 1px;
 }
 
 .umysly-app__link[aria-current="page"] {
-  background: #537891;
+  background: rgb(255 255 255 / 22%);
   color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
 }
 
 .umysly-app__icon {
@@ -91,8 +143,8 @@
   min-width: 1.4rem;
   padding: 0.05rem 0.45rem;
   border-radius: 999px;
-  background: #e6eef3;
-  color: #123653;
+  background: rgb(255 255 255 / 24%);
+  color: #fff;
   font-size: 0.78rem;
   line-height: 1.4;
   text-align: center;
@@ -102,9 +154,20 @@
   display: none;
 }
 
-.umysly-app__link[aria-current="page"] .umysly-app__badge {
-  background: rgb(255 255 255 / 25%);
-  color: #fff;
+.umysly-app__back {
+  margin-top: 0.8rem;
+  border-top: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 0 0 10px 10px;
+  padding-top: 0.9rem;
+  font-weight: 500;
+}
+
+.umysly-app__main {
+  min-width: 0;
+  min-height: 0;
+  padding: 1.75rem 2.25rem 2.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .umysly-app__section:focus {
@@ -116,17 +179,26 @@
 }
 
 .umysly-app__header {
-  margin: 0 0 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.umysly-app__eyebrow {
+  margin: 0 0 0.15rem;
+  color: #36576c;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .umysly-app__header h2 {
   margin: 0;
   color: #123653;
-  font-size: 1.5rem;
+  font-size: 2rem;
+  line-height: 1.15;
 }
 
-.umysly-app__header p {
-  margin: 0.25rem 0 0;
+.umysly-app__header p:not(.umysly-app__eyebrow) {
+  margin: 0.35rem 0 0;
   color: #536270;
 }
 
@@ -364,21 +436,28 @@
 
 @media (max-width: 1023px) {
   .umysly-app {
-    display: block;
-    padding-bottom: 5.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .umysly-app__main {
+    padding: 1.1rem 1rem 1.5rem;
+  }
+
+  .umysly-app__header h2 {
+    font-size: 1.6rem;
   }
 
   .umysly-app__nav {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 50;
+    order: 2;
     padding: 0.3rem 0.4rem calc(0.3rem + env(safe-area-inset-bottom));
-    border-width: 1px 0 0;
-    border-radius: 0;
-    box-shadow: 0 -4px 16px rgb(18 54 83 / 10%);
+    overflow: visible;
+    box-shadow: 0 -4px 16px rgb(18 54 83 / 18%);
+  }
+
+  .umysly-app__brand,
+  .umysly-app__back {
+    display: none;
   }
 
   .umysly-app__nav ul {

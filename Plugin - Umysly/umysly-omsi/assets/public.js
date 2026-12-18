@@ -414,16 +414,30 @@
     }
 
     function scrollToToday(today) {
-      var startY = window.scrollY;
-      var todayTop = today.getBoundingClientRect().top + startY;
+      // The admin console scrolls inside its own container instead of the window.
+      var scroller = today.closest("[data-umysly-scroll]");
+      var viewportHeight = scroller ? scroller.clientHeight : window.innerHeight;
+      var startY = scroller ? scroller.scrollTop : window.scrollY;
+      var todayTop =
+        today.getBoundingClientRect().top -
+        (scroller ? scroller.getBoundingClientRect().top : 0) +
+        startY;
+      var maxY =
+        (scroller ? scroller.scrollHeight : document.documentElement.scrollHeight) -
+        viewportHeight;
       var targetY = Math.max(
         0,
-        Math.min(
-          todayTop - Math.min(80, window.innerHeight * 0.1),
-          document.documentElement.scrollHeight - window.innerHeight,
-        ),
+        Math.min(todayTop - Math.min(80, viewportHeight * 0.1), maxY),
       );
       var distance = targetY - startY;
+
+      function scrollTo(y) {
+        if (scroller) {
+          scroller.scrollTop = y;
+        } else {
+          window.scrollTo(0, y);
+        }
+      }
 
       if (distance <= 0) {
         return;
@@ -433,7 +447,7 @@
         window.matchMedia &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ) {
-        window.scrollTo(0, targetY);
+        scrollTo(targetY);
         return;
       }
 
@@ -446,7 +460,7 @@
         }
         var progress = Math.min((timestamp - startTime) / duration, 1);
         var easedProgress = 1 - Math.pow(1 - progress, 3);
-        window.scrollTo(0, startY + distance * easedProgress);
+        scrollTo(startY + distance * easedProgress);
         if (progress < 1) {
           window.requestAnimationFrame(step);
         }

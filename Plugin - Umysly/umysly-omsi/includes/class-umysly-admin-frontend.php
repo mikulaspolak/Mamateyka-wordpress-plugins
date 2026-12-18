@@ -64,7 +64,7 @@ class Umysly_Admin_Frontend
         $print = Umysly_Print::month_range(array_keys($all_days), $today);
 
         $app = Umysly_Admin_Views::app(array(
-            'kalendar' => Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today)),
+            'kalendar' => Umysly_Admin_Views::header('Kalendár omší') . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today)),
             'vseobecne' => self::general_html(),
             'statistiky' => Umysly_Admin_Views::placeholder('Štatistiky', 'Táto sekcia sa pripravuje.'),
             'tlac' => Umysly_Admin_Views::print_section($print),
