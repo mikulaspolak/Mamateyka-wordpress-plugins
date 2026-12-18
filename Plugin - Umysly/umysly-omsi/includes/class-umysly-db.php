@@ -35,6 +35,13 @@ class Umysly_DB
         return $wpdb->prefix . 'umysly_snapshots';
     }
 
+    public static function general_table()
+    {
+        global $wpdb;
+
+        return $wpdb->prefix . 'umysly_general';
+    }
+
     /**
      * Create or upgrade the tables.
      *
@@ -49,6 +56,7 @@ class Umysly_DB
         $days = self::days_table();
         $masses = self::masses_table();
         $snapshots = self::snapshots_table();
+        $general = self::general_table();
 
         dbDelta("CREATE TABLE {$days} (
   day_date date NOT NULL,
@@ -81,10 +89,27 @@ class Umysly_DB
   note varchar(255) NOT NULL DEFAULT '',
   days_count int(10) unsigned NOT NULL DEFAULT 0,
   masses_count int(10) unsigned NOT NULL DEFAULT 0,
+  general_count int(10) unsigned NOT NULL DEFAULT 0,
   content_hash char(40) NOT NULL DEFAULT '',
   payload longtext NOT NULL,
+  general_payload longtext,
   PRIMARY KEY  (id),
   KEY created_at (created_at)
+) {$charset};");
+
+        dbDelta("CREATE TABLE {$general} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  intention varchar(500) NOT NULL DEFAULT '',
+  donation decimal(8,2) DEFAULT NULL,
+  note varchar(300) NOT NULL DEFAULT '',
+  received_date date NOT NULL,
+  served_date date DEFAULT NULL,
+  served_by varchar(120) NOT NULL DEFAULT '',
+  rev int(10) unsigned NOT NULL DEFAULT 1,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY served_date (served_date)
 ) {$charset};");
 
         self::migrate_days_table();
@@ -130,7 +155,7 @@ class Umysly_DB
     {
         global $wpdb;
 
-        foreach (array(self::snapshots_table(), self::masses_table(), self::days_table()) as $table) {
+        foreach (array(self::snapshots_table(), self::general_table(), self::masses_table(), self::days_table()) as $table) {
             $wpdb->query("DROP TABLE IF EXISTS {$table}");
         }
     }

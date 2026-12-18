@@ -63,13 +63,18 @@ class Umysly_Admin_Frontend
 
         $print = Umysly_Print::month_range(array_keys($all_days), $today);
 
+        $app = Umysly_Admin_Views::app(array(
+            'kalendar' => Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today)),
+            'vseobecne' => self::general_html(),
+            'statistiky' => Umysly_Admin_Views::placeholder('Štatistiky', 'Táto sekcia sa pripravuje.'),
+            'tlac' => Umysly_Admin_Views::print_section($print),
+        ), self::badges());
+
         $output = '<div class="umysly-admin" data-umysly-admin'
             . ' data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"'
             . ' data-nonce="' . esc_attr(wp_create_nonce(self::nonce_action($page_id))) . '"'
-            . ' data-page-id="' . (int) $page_id . '"'
-            . ' data-print-months="' . esc_attr(implode(',', $print['months'])) . '"'
-            . ' data-print-default="' . esc_attr($print['default']) . '">'
-            . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today))
+            . ' data-page-id="' . (int) $page_id . '">'
+            . $app
             . '<dialog class="umysly-admin__dialog" data-umysly-dialog aria-labelledby="umysly-dialog-title"></dialog>'
             . '<div class="umysly-admin__toast" data-umysly-toast role="status" aria-live="polite" hidden></div>'
             . '</div>';
@@ -205,7 +210,7 @@ class Umysly_Admin_Frontend
      */
     public static function register_ajax()
     {
-        foreach (array('save_mass', 'delete_mass', 'save_day', 'print') as $operation) {
+        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'save_general', 'delete_general', 'serve_general', 'unserve_general') as $operation) {
             add_action('wp_ajax_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
             add_action('wp_ajax_nopriv_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
         }
@@ -325,6 +330,136 @@ class Umysly_Admin_Frontend
         }
 
         self::respond($date, 'Deň uložený.');
+    }
+
+    /**
+     * @return void
+     */
+    public static function ajax_save_general()
+    {
+        self::guard();
+
+        $general_id = absint(self::post('general_id'));
+        $validated = Umysly_Validator::validate_general(array(
+            'intention' => self::post('intention'),
+            'donation' => self::post('donation'),
+            'note' => self::post('note'),
+            'received_date' => self::post('received_date'),
+        ));
+        if (! empty($validated['errors'])) {
+            self::fail('Skontrolujte zvýraznené polia.', 422, $validated['errors']);
+        }
+
+        $rev = self::post('rev');
+        Umysly_Snapshots::ensure_daily();
+        if ($general_id > 0) {
+            $saved = Umysly_General::update($general_id, $validated['values'], '' === $rev ? null : absint($rev));
+            $message = 'Úmysel uložený.';
+        } else {
+            $saved = Umysly_General::add($validated['values']);
+            $message = 'Úmysel pridaný.';
+        }
+        if (is_wp_error($saved)) {
+            self::fail_from_error($saved);
+        }
+
+        self::respond_general((int) $saved['id'], $message);
+    }
+
+    /**
+     * @return void
+     */
+    public static function ajax_delete_general()
+    {
+        self::guard();
+
+        $rev = self::post('rev');
+        Umysly_Snapshots::ensure_daily();
+        $deleted = Umysly_General::delete(absint(self::post('general_id')), '' === $rev ? null : absint($rev));
+        if (is_wp_error($deleted)) {
+            self::fail_from_error($deleted);
+        }
+
+        self::respond_general(0, 'Úmysel zmazaný.');
+    }
+
+    /**
+     * @return void
+     */
+    public static function ajax_serve_general()
+    {
+        self::guard();
+
+        $validated = Umysly_Validator::validate_served(array(
+            'served_by' => self::post('served_by'),
+            'served_date' => self::post('served_date'),
+        ));
+        if (! empty($validated['errors'])) {
+            self::fail('Skontrolujte zvýraznené polia.', 422, $validated['errors']);
+        }
+
+        $general_id = absint(self::post('general_id'));
+        $rev = self::post('rev');
+        Umysly_Snapshots::ensure_daily();
+        $saved = Umysly_General::serve($general_id, $validated['values'], '' === $rev ? null : absint($rev));
+        if (is_wp_error($saved)) {
+            self::fail_from_error($saved);
+        }
+
+        self::respond_general($general_id, 'Úmysel označený ako odslúžený.');
+    }
+
+    /**
+     * @return void
+     */
+    public static function ajax_unserve_general()
+    {
+        self::guard();
+
+        $general_id = absint(self::post('general_id'));
+        $rev = self::post('rev');
+        Umysly_Snapshots::ensure_daily();
+        $saved = Umysly_General::unserve($general_id, '' === $rev ? null : absint($rev));
+        if (is_wp_error($saved)) {
+            self::fail_from_error($saved);
+        }
+
+        self::respond_general($general_id, 'Odslúženie bolo vrátené späť.');
+    }
+
+    /**
+     * Send the refreshed general intentions section.
+     *
+     * @param int $general_id Intention to highlight, 0 for none.
+     * @param string $message
+     * @return void
+     */
+    private static function respond_general($general_id, $message)
+    {
+        wp_send_json_success(array(
+            'message' => $message,
+            'general_id' => $general_id,
+            'general_html' => self::general_html(),
+            'badges' => (object) self::badges(),
+        ));
+    }
+
+    /**
+     * @return string
+     */
+    private static function general_html()
+    {
+        return Umysly_Admin_Views::general_section(Umysly_General::all(), Umysly_General::counts(), Umysly_General::served_by_names());
+    }
+
+    /**
+     * @return array<string, string> Navigation badges: the number of waiting general intentions.
+     */
+    private static function badges()
+    {
+        $pending = Umysly_General::counts()['pending'];
+
+        return $pending > 0 ? array('vseobecne' => (string) $pending) : array();
     }
 
     /**

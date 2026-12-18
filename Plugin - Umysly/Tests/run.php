@@ -16,6 +16,7 @@ $includes = __DIR__ . '/../umysly-omsi/includes/';
 require $includes . 'class-umysly-validator.php';
 require $includes . 'class-umysly-schedule.php';
 require $includes . 'class-umysly-csv.php';
+require $includes . 'class-umysly-general-csv.php';
 require $includes . 'class-umysly-import.php';
 
 $GLOBALS['passed'] = 0;
@@ -104,6 +105,19 @@ $validated = Umysly_Validator::validate_day(array('type' => 'iný', 'name' => st
 same(array('type', 'name'), array_keys($validated['errors']), 'validate_day refuses unknown types and long names');
 $validated = Umysly_Validator::validate_day(array('type' => '', 'name' => ' Sv. Vojtech '));
 same(array('type' => '', 'name' => 'Sv. Vojtech'), $validated['values'], 'validate_day accepts an ordinary day');
+
+$validated = Umysly_Validator::validate_general(array('intention' => '  ', 'donation' => 'x', 'note' => str_repeat('n', 301), 'received_date' => '31.4.2027'));
+same(array('intention', 'donation', 'note', 'received_date'), array_keys($validated['errors']), 'validate_general reports each bad field');
+$validated = Umysly_Validator::validate_general(array('intention' => ' Za  farnosť ', 'donation' => '12,5', 'note' => '', 'received_date' => '3.1.2027'));
+same(array(), $validated['errors'], 'validate_general accepts valid input');
+same(array('intention' => 'Za farnosť', 'donation' => '12.50', 'note' => '', 'received_date' => '2027-01-03'), $validated['values'], 'validate_general normalises values');
+$validated = Umysly_Validator::validate_general(array('intention' => 'x'));
+same(array('received_date'), array_keys($validated['errors']), 'validate_general requires the received date');
+
+$validated = Umysly_Validator::validate_served(array('served_by' => ' P.  Jozef ', 'served_date' => '2027-02-10'));
+same(array('served_by' => 'P. Jozef', 'served_date' => '2027-02-10'), $validated['values'], 'validate_served normalises values');
+$validated = Umysly_Validator::validate_served(array('served_by' => '', 'served_date' => '2027-02-30'));
+same(array('served_by', 'served_date'), array_keys($validated['errors']), 'validate_served requires both fields');
 
 // --- CSV round trip --------------------------------------------------------
 $days = array(
@@ -199,6 +213,29 @@ same('<script>alert(1)</script>', $injected['days']['2027-01-03']['masses'][0]['
 
 $bom = Umysly_Csv::parse("\xEF\xBB\xBFdatum;cas;umysel\r\n2027-01-03;07:30;A\r\n");
 same(0, $bom['error_count'], 'BOM and CRLF are handled');
+
+// --- General intentions CSV -------------------------------------------------
+$general_items = array(
+    array('intention' => 'Za † rodinu; "Novákovú"', 'donation' => '12.50', 'note' => '', 'received_date' => '2026-12-01', 'served_by' => '', 'served_date' => null),
+    array('intention' => '=SUM(A1)', 'donation' => null, 'note' => 'Volať', 'received_date' => '2026-12-02', 'served_by' => 'P. Jozef', 'served_date' => '2026-12-10'),
+);
+$general_csv = Umysly_General_Csv::serialize($general_items);
+check(0 === strncmp($general_csv, "\xEF\xBB\xBF", 3), 'general export starts with BOM');
+check(false !== strpos($general_csv, "'=SUM(A1)"), 'general export guards formulas');
+$parsed = Umysly_General_Csv::parse($general_csv, '2026-12-18');
+same(0, $parsed['error_count'], 'general round trip has no errors');
+same($general_items, $parsed['items'], 'general round trip keeps every value');
+
+$parsed = Umysly_General_Csv::parse("umysel\r\nZa farnosť\r\n", '2026-12-18');
+same('2026-12-18', $parsed['items'][0]['received_date'], 'general import defaults the received date');
+same(null, $parsed['items'][0]['served_date'], 'general import without served columns is pending');
+
+$parsed = Umysly_General_Csv::parse("umysel;odsluzil;datum_odsluzenia\r\nA;P. Jozef;\r\nB;;5.1.2027\r\n;;\r\nC;x;31.2.2027\r\n", '2026-12-18');
+same(3, $parsed['error_count'], 'general import reports half-filled and invalid served data');
+$parsed = Umysly_General_Csv::parse("poznamka\r\nx\r\n", '2026-12-18');
+check($parsed['error_count'] > 0, 'general import needs the umysel column');
+$parsed = Umysly_General_Csv::parse('', '2026-12-18');
+check($parsed['error_count'] > 0, 'general import refuses an empty file');
 
 // --- Schedule --------------------------------------------------------------
 $year = array(

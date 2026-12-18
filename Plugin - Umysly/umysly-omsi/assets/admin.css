@@ -13,29 +13,404 @@
   color: #754000;
 }
 
-/* The add and print buttons sit at the right end of the controls row (month picker + search). */
-.umysly-admin .umysly-admin__add,
-.umysly-admin .umysly-admin__print {
+/* The add button sits at the right end of the controls row (month picker + search). */
+.umysly-admin .umysly-admin__add {
   min-height: 44px;
+  margin-left: auto;
   padding-right: 1.1rem;
   padding-left: 1.1rem;
   border-radius: 24px;
 }
 
-.umysly-admin .umysly-admin__add {
-  margin-left: auto;
+/* Console layout: side navigation on desktop, bottom bar on small screens */
+.umysly-app {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
 }
 
-.umysly-admin .umysly-admin__print {
-  display: inline-flex;
+.umysly-app__nav {
+  position: sticky;
+  top: 1rem;
+  padding: 0.6rem;
+  border: 1px solid #d6e0e6;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.umysly-app__nav ul {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.umysly-app__link {
+  display: flex;
   align-items: center;
-  gap: 0.45rem;
-  margin-left: -0.35rem;
+  gap: 0.7rem;
+  min-height: 46px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  color: #36576c;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
-.umysly-admin .umysly-admin__print svg {
-  width: 1.1rem;
-  height: 1.1rem;
+.umysly-app__link:hover {
+  background: #edf4f7;
+}
+
+.umysly-app__link:focus-visible {
+  outline: 3px solid rgb(83 120 145 / 35%);
+  outline-offset: 1px;
+}
+
+.umysly-app__link[aria-current="page"] {
+  background: #537891;
+  color: #fff;
+}
+
+.umysly-app__icon {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.umysly-app__label {
+  flex: 1 1 auto;
+}
+
+.umysly-app__badge {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #e6eef3;
+  color: #123653;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.umysly-app__badge[hidden] {
+  display: none;
+}
+
+.umysly-app__link[aria-current="page"] .umysly-app__badge {
+  background: rgb(255 255 255 / 25%);
+  color: #fff;
+}
+
+.umysly-app__section:focus {
+  outline: none;
+}
+
+.umysly-app__section[hidden] {
+  display: none;
+}
+
+.umysly-app__header {
+  margin: 0 0 1rem;
+}
+
+.umysly-app__header h2 {
+  margin: 0;
+  color: #123653;
+  font-size: 1.5rem;
+}
+
+.umysly-app__header p {
+  margin: 0.25rem 0 0;
+  color: #536270;
+}
+
+.umysly-app__card {
+  max-width: 34rem;
+  margin: 0 0 1rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid #d6e0e6;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.umysly-app__empty {
+  color: #536270;
+}
+
+.umysly-app__actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.umysly-print-form .umysly-admin__button {
+  min-height: 44px;
+  padding-right: 1.3rem;
+  padding-left: 1.3rem;
+  border-radius: 24px;
+}
+
+/* General intentions */
+.umysly-general__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0 0 1rem;
+}
+
+.umysly-general__tabs {
+  display: inline-flex;
+  padding: 0.2rem;
+  border: 1px solid #d6e0e6;
+  border-radius: 24px;
+  background: #fff;
+}
+
+.umysly-general__tab {
+  min-height: 38px;
+  padding: 0.3rem 0.9rem;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: #36576c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.umysly-general__tab:hover {
+  background: #edf4f7;
+}
+
+.umysly-general__tab:focus-visible {
+  outline: 3px solid rgb(83 120 145 / 35%);
+  outline-offset: 1px;
+}
+
+.umysly-general__tab[aria-pressed="true"] {
+  background: #537891;
+  color: #fff;
+}
+
+.umysly-general__count {
+  display: inline-block;
+  min-width: 1.3rem;
+  margin-left: 0.2rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: rgb(83 120 145 / 15%);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.umysly-general__tab[aria-pressed="true"] .umysly-general__count {
+  background: rgb(255 255 255 / 25%);
+}
+
+.umysly-general__search {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.umysly-general__search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid #b8d3df;
+  border-radius: 24px;
+  background: #fff;
+  color: #1d2630;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.umysly-general__search input:focus-visible {
+  border-color: #8fb4c5;
+  outline: 3px solid rgb(83 120 145 / 25%);
+  outline-offset: 1px;
+}
+
+.umysly-admin .umysly-general__add {
+  min-height: 44px;
+  margin-left: auto;
+  padding-right: 1.1rem;
+  padding-left: 1.1rem;
+  border-radius: 24px;
+}
+
+.umysly-general__list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.umysly-general__item {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.9rem 1rem;
+  border: 1px solid #d6e0e6;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.umysly-general__item[hidden] {
+  display: none;
+}
+
+.umysly-general__item.is-served {
+  background: #f6f9fb;
+}
+
+.umysly-general__main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.umysly-general__main p {
+  margin: 0;
+}
+
+.umysly-general__text {
+  color: #123653;
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.umysly-general__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  margin-top: 0.25rem !important;
+  color: #536270;
+  font-size: 0.88rem;
+}
+
+.umysly-general__note {
+  margin-top: 0.3rem !important;
+  color: #536270;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.umysly-general__note span {
+  font-weight: 600;
+}
+
+.umysly-general__served {
+  margin-top: 0.4rem !important;
+  color: #2d6a45;
+  font-size: 0.9rem;
+}
+
+.umysly-general__actions {
+  display: flex;
+  flex: none;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.umysly-general__empty {
+  margin: 1rem 0;
+  color: #536270;
+  text-align: center;
+}
+
+.umysly-general__empty[hidden] {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .umysly-general__item {
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .umysly-general__actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .umysly-general__tabs {
+    width: 100%;
+  }
+
+  .umysly-general__tab {
+    flex: 1 1 0;
+    padding-right: 0.3rem;
+    padding-left: 0.3rem;
+  }
+
+  .umysly-admin .umysly-general__add {
+    order: -1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .umysly-app {
+    display: block;
+    padding-bottom: 5.5rem;
+  }
+
+  .umysly-app__nav {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    padding: 0.3rem 0.4rem calc(0.3rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: 0 -4px 16px rgb(18 54 83 / 10%);
+  }
+
+  .umysly-app__nav ul {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0.2rem;
+  }
+
+  .umysly-app__link {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    min-height: 56px;
+    padding: 0.3rem 0.15rem;
+    font-size: 0.72rem;
+    text-align: center;
+  }
+
+  .umysly-app__label {
+    flex: none;
+    line-height: 1.15;
+  }
+
+  .umysly-app__badge {
+    position: absolute;
+    top: 0.15rem;
+    left: calc(50% + 0.35rem);
+    min-width: 1.15rem;
+    padding: 0 0.3rem;
+    font-size: 0.68rem;
+  }
 }
 
 /* Buttons */
@@ -274,7 +649,8 @@
   margin-left: -0.25rem;
 }
 
-.umysly-admin .umysly-intentions__day.is-flash {
+.umysly-admin .umysly-intentions__day.is-flash,
+.umysly-admin .umysly-general__item.is-flash {
   animation: umysly-admin-flash 1.8s ease-out;
 }
 
@@ -804,10 +1180,9 @@
     padding-left: 0.55rem;
     font-size: 0.85rem;
   }
-  .umysly-admin .umysly-admin__add,
-  .umysly-admin .umysly-admin__print {
+  .umysly-admin .umysly-admin__add {
     order: -1;
-    flex: 1 1 calc(50% - 0.5rem);
+    flex: 1 1 100%;
     justify-content: center;
     margin-left: 0;
   }
@@ -852,7 +1227,8 @@
     transition: none;
   }
 
-  .umysly-admin .umysly-intentions__day.is-flash {
+  .umysly-admin .umysly-intentions__day.is-flash,
+  .umysly-admin .umysly-general__item.is-flash {
     animation: none;
     box-shadow: 0 0 0 3px rgb(217 164 65 / 70%);
   }

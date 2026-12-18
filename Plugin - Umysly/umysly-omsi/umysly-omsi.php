@@ -42,8 +42,8 @@ define('UMYSLY_CRON_HOOK', 'umysly_daily_maintenance');
 
 foreach (
     array(
-        'validator', 'schedule', 'csv', 'import', 'settings', 'db', 'snapshots',
-        'cache', 'renderer', 'public', 'pdf', 'print', 'admin-frontend',
+        'validator', 'schedule', 'csv', 'general-csv', 'import', 'settings', 'db', 'snapshots',
+        'cache', 'renderer', 'public', 'pdf', 'print', 'general', 'admin-views', 'admin-frontend',
     ) as $umysly_part
 ) {
     require_once UMYSLY_PLUGIN_DIR . 'includes/class-umysly-' . $umysly_part . '.php';

@@ -54,7 +54,9 @@ class Umysly_Snapshots
         }
 
         $csv = Umysly_Csv::serialize($days);
-        $hash = sha1($csv);
+        $general = Umysly_General::all();
+        $general_csv = Umysly_General_Csv::serialize($general);
+        $hash = sha1($csv . (empty($general) ? '' : "\n--general--\n" . $general_csv));
 
         if ($skip_if_unchanged) {
             $latest = $wpdb->get_var('SELECT content_hash FROM ' . Umysly_DB::snapshots_table() . ' ORDER BY id DESC LIMIT 1');
@@ -76,10 +78,12 @@ class Umysly_Snapshots
                 'note' => function_exists('mb_substr') ? mb_substr($note, 0, 255) : substr($note, 0, 255),
                 'days_count' => count($days),
                 'masses_count' => $masses,
+                'general_count' => count($general),
                 'content_hash' => $hash,
                 'payload' => self::pack($csv),
+                'general_payload' => self::pack($general_csv),
             ),
-            array('%s', '%s', '%s', '%d', '%d', '%s', '%s')
+            array('%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s')
         );
 
         return $inserted ? (int) $wpdb->insert_id : 0;
@@ -109,7 +113,7 @@ class Umysly_Snapshots
         global $wpdb;
 
         $rows = $wpdb->get_results(
-            'SELECT id, created_at, kind, note, days_count, masses_count, content_hash FROM ' . Umysly_DB::snapshots_table() . ' ORDER BY id DESC',
+            'SELECT id, created_at, kind, note, days_count, masses_count, general_count, content_hash FROM ' . Umysly_DB::snapshots_table() . ' ORDER BY id DESC',
             ARRAY_A
         );
 
@@ -126,7 +130,7 @@ class Umysly_Snapshots
 
         $row = $wpdb->get_row(
             $wpdb->prepare(
-                'SELECT id, created_at, kind, note, days_count, masses_count, content_hash FROM ' . Umysly_DB::snapshots_table() . ' WHERE id = %d',
+                'SELECT id, created_at, kind, note, days_count, masses_count, general_count, content_hash FROM ' . Umysly_DB::snapshots_table() . ' WHERE id = %d',
                 $id
             ),
             ARRAY_A
@@ -146,6 +150,19 @@ class Umysly_Snapshots
         $payload = $wpdb->get_var($wpdb->prepare('SELECT payload FROM ' . Umysly_DB::snapshots_table() . ' WHERE id = %d', $id));
 
         return is_string($payload) ? self::unpack($payload) : null;
+    }
+
+    /**
+     * @param int $id
+     * @return string|null The general intentions of the snapshot; null for snapshots made before they were backed up.
+     */
+    public static function get_general_csv($id)
+    {
+        global $wpdb;
+
+        $payload = $wpdb->get_var($wpdb->prepare('SELECT general_payload FROM ' . Umysly_DB::snapshots_table() . ' WHERE id = %d', $id));
+
+        return is_string($payload) && '' !== $payload ? self::unpack($payload) : null;
     }
 
     /**
@@ -178,10 +195,23 @@ class Umysly_Snapshots
             return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej obsah je neplatný.');
         }
 
+        // Snapshots made before general intentions were backed up leave the current ones untouched.
+        $general = null;
+        $general_csv = self::get_general_csv($id);
+        if (null !== $general_csv) {
+            $general = Umysly_General_Csv::parse($general_csv, wp_date('Y-m-d'));
+            if ($general['error_count'] > 0) {
+                return new WP_Error('invalid', 'Zálohu nemožno obnoviť, jej všeobecné úmysly sú neplatné.');
+            }
+        }
+
         self::create(self::KIND_PRE_RESTORE, sprintf('Pred obnovením zálohy č. %d', $id));
 
         Umysly_DB::begin();
         $result = Umysly_DB::apply_import($parsed['days'], Umysly_Import::MODE_ALL);
+        if (! is_wp_error($result) && null !== $general) {
+            $result = Umysly_General::import($general['items'], true);
+        }
         if (is_wp_error($result)) {
             Umysly_DB::rollback();
 

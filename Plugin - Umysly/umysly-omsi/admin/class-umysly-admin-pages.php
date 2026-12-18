@@ -25,7 +25,10 @@ class Umysly_Admin_Pages
     {
         add_action('admin_menu', array(__CLASS__, 'register_menu'));
 
-        $handlers = array('import_preview', 'import_apply', 'export', 'snapshot_create', 'snapshot_download', 'snapshot_restore', 'snapshot_delete', 'settings_save');
+        $handlers = array(
+            'import_preview', 'import_apply', 'export', 'general_import_preview', 'general_import_apply', 'general_export',
+            'snapshot_create', 'snapshot_download', 'snapshot_restore', 'snapshot_delete', 'settings_save',
+        );
         foreach ($handlers as $handler) {
             add_action('admin_post_umysly_' . $handler, array(__CLASS__, 'handle_' . $handler));
         }
@@ -170,6 +173,94 @@ class Umysly_Admin_Pages
             . 'jeden riadok = jedna omša (deň bez omše = riadok s prázdnym časom). '
             . 'Typ slávenia môže byť slávnosť, sviatok, spomienka alebo prázdny (bežný deň); názov dňa sa nezadáva, vždy sa určí z dátumu.</p>'
             . '<p><button type="submit" class="button button-primary">Skontrolovať súbor</button></p></form>';
+
+        self::render_general_import();
+    }
+
+    /**
+     * Export and import of the general intentions (a separate CSV, one row per intention).
+     *
+     * @return void
+     */
+    private static function render_general_import()
+    {
+        echo '<hr style="margin:2rem 0"><h2>Všeobecné úmysly</h2>'
+            . '<p>Úmysly bez dátumu majú samostatný súbor CSV so stĺpcami <code>' . esc_html(implode(';', Umysly_General_Csv::HEADERS)) . '</code>. '
+            . 'Povinný je iba <code>umysel</code>; bez <code>datum_zadania</code> sa použije dnešný dátum. Odslúžený úmysel má vyplnené '
+            . '<code>odsluzil</code> aj <code>datum_odsluzenia</code>.</p>';
+        printf(
+            '<p><a class="button" href="%s">Exportovať všeobecné úmysly</a></p>',
+            esc_url(wp_nonce_url(admin_url('admin-post.php?action=umysly_general_export'), 'umysly_general_export'))
+        );
+
+        echo '<form method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        wp_nonce_field('umysly_general_import_preview');
+        echo '<input type="hidden" name="action" value="umysly_general_import_preview">'
+            . '<p><input type="file" name="csv" accept=".csv,text/csv,text/plain" required></p>'
+            . '<p><label><input type="radio" name="mode" value="append" checked> <strong>Pridať</strong> – úmysly zo súboru sa pridajú k existujúcim.</label></p>'
+            . '<p><label><input type="radio" name="mode" value="replace"> <strong>Nahradiť všetky</strong> – existujúce všeobecné úmysly sa nahradia obsahom súboru.</label></p>'
+            . '<p class="description">Najprv sa zobrazí náhľad; pred zápisom sa automaticky vytvorí záloha.</p>'
+            . '<p><button type="submit" class="button button-primary">Skontrolovať súbor</button></p></form>';
+    }
+
+    /**
+     * @param string $token
+     * @param array<string, mixed> $data
+     * @return void
+     */
+    private static function render_general_preview($token, array $data)
+    {
+        $parsed = $data['parsed'];
+        $blocked = $parsed['error_count'] > 0;
+
+        echo '<div style="border:1px solid #c3c4c7;background:#fff;padding:1rem 1.25rem;margin:0 0 1.5rem">';
+        printf('<h2 style="margin-top:0">Náhľad importu všeobecných úmyslov: %s</h2>', esc_html($data['filename']));
+
+        if ($blocked) {
+            printf(
+                '<div class="notice notice-error inline"><p><strong>Súbor obsahuje %d chýb. Import nemožno vykonať, kým ich neopravíte.</strong></p></div><ul>',
+                (int) $parsed['error_count']
+            );
+            foreach ($parsed['errors'] as $error) {
+                printf('<li>%s%s</li>', $error['row'] > 0 ? 'Riadok ' . (int) $error['row'] . ': ' : '', esc_html($error['message']));
+            }
+            echo '</ul><p><a class="button" href="' . esc_url(self::url('import')) . '">Späť</a></p></div>';
+
+            return;
+        }
+
+        $replace = 'replace' === $data['mode'];
+        $existing = Umysly_General::counts()['all'];
+        printf(
+            '<p>Režim: <strong>%s</strong>. Úmyslov v súbore: %d.%s</p>',
+            $replace ? 'Nahradiť všetky' : 'Pridať',
+            count($parsed['items']),
+            $replace ? sprintf(' Odstráni sa %d existujúcich všeobecných úmyslov.', $existing) : ''
+        );
+        if ('' !== $parsed['encoding_note']) {
+            echo '<p class="description">' . esc_html($parsed['encoding_note']) . '</p>';
+        }
+
+        echo '<table class="widefat striped" style="max-width:800px"><thead><tr><th>Úmysel</th><th>Zadaný</th><th>Odslúžený</th></tr></thead><tbody>';
+        foreach (array_slice($parsed['items'], 0, 10) as $item) {
+            printf(
+                '<tr><td>%s</td><td>%s</td><td>%s</td></tr>',
+                esc_html($item['intention']),
+                esc_html(Umysly_Schedule::long_date($item['received_date'])),
+                null === $item['served_date'] ? '–' : esc_html($item['served_by'] . ', ' . Umysly_Schedule::long_date($item['served_date']))
+            );
+        }
+        echo '</tbody></table>';
+        if (count($parsed['items']) > 10) {
+            echo '<p class="description">Zobrazených je prvých 10 úmyslov.</p>';
+        }
+
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="margin-top:1rem">';
+        wp_nonce_field('umysly_general_import_apply');
+        echo '<input type="hidden" name="action" value="umysly_general_import_apply">'
+            . '<input type="hidden" name="token" value="' . esc_attr($token) . '">'
+            . '<button type="submit" class="button button-primary">Potvrdiť a vykonať import</button> '
+            . '<a class="button" href="' . esc_url(self::url('import')) . '">Zrušiť</a></form></div>';
     }
 
     /**
@@ -181,6 +272,12 @@ class Umysly_Admin_Pages
         $data = self::load_preview($token);
         if (null === $data) {
             echo '<div class="notice notice-warning inline"><p>Náhľad importu vypršal alebo nie je dostupný. Nahrajte súbor znova.</p></div>';
+
+            return;
+        }
+
+        if ('general' === ($data['kind'] ?? '')) {
+            self::render_general_preview($token, $data);
 
             return;
         }
@@ -302,21 +399,29 @@ class Umysly_Admin_Pages
         }
 
         echo '<p class="description">Obnovenie vždy najprv uloží zálohu aktuálneho stavu.</p>';
-        echo '<table class="widefat striped"><thead><tr><th>Vytvorená</th><th>Druh</th><th>Dní</th><th>Omší</th><th>Poznámka</th><th></th></tr></thead><tbody>';
+        echo '<table class="widefat striped"><thead><tr><th>Vytvorená</th><th>Druh</th><th>Dní</th><th>Omší</th><th>Všeobecných</th><th>Poznámka</th><th></th></tr></thead><tbody>';
         foreach ($snapshots as $snapshot) {
             $id = (int) $snapshot['id'];
+            $has_general = null !== Umysly_Snapshots::get_general_csv($id);
             printf(
-                '<tr><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%s</td><td>',
+                '<tr><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>',
                 esc_html(get_date_from_gmt($snapshot['created_at'], 'j.n.Y H:i')),
                 esc_html(Umysly_Snapshots::kind_label($snapshot['kind'])),
                 (int) $snapshot['days_count'],
                 (int) $snapshot['masses_count'],
+                $has_general ? (int) $snapshot['general_count'] : '–',
                 esc_html($snapshot['note'])
             );
             printf(
                 '<a class="button button-small" href="%s">Stiahnuť CSV</a> ',
                 esc_url(wp_nonce_url(admin_url('admin-post.php?action=umysly_snapshot_download&id=' . $id), 'umysly_snapshot_download_' . $id))
             );
+            if ($has_general) {
+                printf(
+                    '<a class="button button-small" href="%s">Stiahnuť všeobecné CSV</a> ',
+                    esc_url(wp_nonce_url(admin_url('admin-post.php?action=umysly_snapshot_download&part=general&id=' . $id), 'umysly_snapshot_download_' . $id))
+                );
+            }
             self::inline_post_button('umysly_snapshot_restore', $id, 'Obnoviť', 'Obnoviť databázu zo zálohy? Aktuálny stav sa najprv uloží ako záloha.');
             self::inline_post_button('umysly_snapshot_delete', $id, 'Zmazať', 'Zmazať túto zálohu?');
             echo '</td></tr>';
@@ -407,7 +512,7 @@ class Umysly_Admin_Pages
 
         $token = isset($_POST['token']) ? sanitize_text_field(wp_unslash($_POST['token'])) : '';
         $data = self::load_preview($token);
-        if (null === $data || $data['parsed']['error_count'] > 0) {
+        if (null === $data || 'general' === ($data['kind'] ?? '') || $data['parsed']['error_count'] > 0) {
             self::redirect('import', 'error', 'Náhľad importu vypršal alebo obsahuje chyby. Nahrajte súbor znova.');
         }
 
@@ -464,6 +569,90 @@ class Umysly_Admin_Pages
     /**
      * @return void
      */
+    public static function handle_general_export()
+    {
+        self::authorize();
+        check_admin_referer('umysly_general_export');
+
+        self::send_csv(Umysly_General_Csv::serialize(Umysly_General::all()), 'umysly-vseobecne-' . wp_date('Y-m-d') . '.csv');
+    }
+
+    /**
+     * @return void
+     */
+    public static function handle_general_import_preview()
+    {
+        self::authorize();
+        check_admin_referer('umysly_general_import_preview');
+
+        $mode = isset($_POST['mode']) ? sanitize_key(wp_unslash($_POST['mode'])) : '';
+        if (! in_array($mode, array('append', 'replace'), true)) {
+            self::redirect('import', 'error', 'Vyberte režim importu.');
+        }
+
+        $file = isset($_FILES['csv']) && is_array($_FILES['csv']) ? $_FILES['csv'] : array();
+        if (empty($file['tmp_name']) || UPLOAD_ERR_OK !== (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) || ! is_uploaded_file($file['tmp_name'])) {
+            self::redirect('import', 'error', 'Súbor sa nepodarilo nahrať.');
+        }
+        if ((int) $file['size'] > self::MAX_UPLOAD_BYTES) {
+            self::redirect('import', 'error', 'Súbor je príliš veľký (maximum je 2 MB).');
+        }
+
+        $filename = sanitize_file_name(wp_unslash((string) $file['name']));
+        if (! preg_match('/\.(csv|txt)$/i', $filename)) {
+            self::redirect('import', 'error', 'Nahrajte súbor s príponou .csv.');
+        }
+
+        $content = file_get_contents($file['tmp_name']);
+        $parsed = Umysly_General_Csv::parse(false === $content ? '' : $content, wp_date('Y-m-d'));
+
+        $token = wp_generate_password(20, false, false);
+        set_transient(
+            'umysly_import_' . $token,
+            array('user' => get_current_user_id(), 'kind' => 'general', 'mode' => $mode, 'filename' => $filename, 'parsed' => $parsed),
+            self::PREVIEW_TTL
+        );
+
+        wp_safe_redirect(self::url('import', array('preview' => $token)));
+        exit;
+    }
+
+    /**
+     * @return void
+     */
+    public static function handle_general_import_apply()
+    {
+        self::authorize();
+        check_admin_referer('umysly_general_import_apply');
+
+        $token = isset($_POST['token']) ? sanitize_text_field(wp_unslash($_POST['token'])) : '';
+        $data = self::load_preview($token);
+        if (null === $data || 'general' !== ($data['kind'] ?? '') || $data['parsed']['error_count'] > 0) {
+            self::redirect('import', 'error', 'Náhľad importu vypršal alebo obsahuje chyby. Nahrajte súbor znova.');
+        }
+
+        $snapshot_id = Umysly_Snapshots::create(Umysly_Snapshots::KIND_PRE_IMPORT, 'Pred importom ' . $data['filename']);
+
+        Umysly_DB::begin();
+        $result = Umysly_General::import($data['parsed']['items'], 'replace' === $data['mode']);
+        if (is_wp_error($result)) {
+            Umysly_DB::rollback();
+            self::redirect('import', 'error', 'Import zlyhal a nič sa nezmenilo: ' . $result->get_error_message());
+        }
+        Umysly_DB::commit();
+        delete_transient('umysly_import_' . $token);
+
+        self::redirect(
+            'import',
+            'success',
+            sprintf('Import všeobecných úmyslov %s: %d úmyslov.', $data['filename'], count($data['parsed']['items']))
+            . ($snapshot_id > 0 ? ' Záloha pôvodného stavu bola uložená.' : '')
+        );
+    }
+
+    /**
+     * @return void
+     */
     public static function handle_snapshot_create()
     {
         self::authorize();
@@ -485,12 +674,13 @@ class Umysly_Admin_Pages
         check_admin_referer('umysly_snapshot_download_' . $id);
 
         $snapshot = Umysly_Snapshots::get($id);
-        $csv = Umysly_Snapshots::get_csv($id);
+        $general = isset($_GET['part']) && 'general' === sanitize_key(wp_unslash($_GET['part']));
+        $csv = $general ? Umysly_Snapshots::get_general_csv($id) : Umysly_Snapshots::get_csv($id);
         if (null === $snapshot || null === $csv) {
             self::redirect('backups', 'error', 'Zálohu sa nepodarilo prečítať.');
         }
 
-        self::send_csv($csv, 'umysly-omsi-zaloha-' . gmdate('Y-m-d-His', strtotime($snapshot['created_at'] . ' UTC')) . '.csv');
+        self::send_csv($csv, 'umysly-omsi-' . ($general ? 'vseobecne-' : '') . 'zaloha-' . gmdate('Y-m-d-His', strtotime($snapshot['created_at'] . ' UTC')) . '.csv');
     }
 
     /**

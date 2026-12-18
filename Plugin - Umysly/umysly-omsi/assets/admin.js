@@ -154,6 +154,9 @@
       replacePanel(data.month, data.panel_html);
       highlightDay(data.date);
     }
+    if (data.general_html !== undefined) {
+      replaceGeneral(data);
+    }
     showToast(data.message, false);
   }
 
@@ -628,6 +631,19 @@
       el("label", { htmlFor: id, text: spec.label }),
       input,
     ]);
+    if (spec.suggestions && spec.suggestions.length) {
+      var listId = id + "-list";
+      input.setAttribute("list", listId);
+      wrapper.appendChild(
+        el(
+          "datalist",
+          { id: listId },
+          spec.suggestions.map(function (name) {
+            return el("option", { value: name });
+          }),
+        ),
+      );
+    }
     if (spec.hint) {
       wrapper.appendChild(
         el("small", { className: "umysly-admin__hint", text: spec.hint }),
@@ -1295,99 +1311,346 @@
       });
   }
 
-  // A month list; the whole chosen month is printed on three pages.
-  function openPrintDialog() {
-    var months = root.getAttribute("data-print-months").split(",");
-    var selected = root.getAttribute("data-print-default");
+  // Section "Tlač": the whole chosen month is printed on three pages.
+  var printForm = root.querySelector("[data-umysly-print-form]");
+  if (printForm) {
+    var printSubmit = printForm.querySelector('button[type="submit"]');
+    var printError = printForm.querySelector("[data-umysly-print-error]");
 
-    dialog.textContent = "";
-    var form = el("form", { className: "umysly-admin__form umysly-print" });
-    form.appendChild(
-      el("h3", {
-        id: "umysly-dialog-title",
-        className: "umysly-admin__dialog-title",
-        text: "Vytlačiť mesiac",
-      }),
-    );
-    form.appendChild(
-      el("p", {
-        className: "umysly-admin__dialog-subtitle",
-        text: "Vyberte mesiac. Stiahne sa jedno PDF vo formáte A4 rozdelené na tri strany.",
-      }),
-    );
-
-    var picker = el(
-      "select",
-      { id: "umysly-print-month", name: "month" },
-      months.map(function (month) {
-        return el("option", { value: month, text: monthLabel(month) });
-      }),
-    );
-    picker.value = selected;
-    form.appendChild(
-      el("div", { className: "umysly-admin__field" }, [
-        el("label", { htmlFor: "umysly-print-month", text: "Mesiac" }),
-        picker,
-      ]),
-    );
-
-    var general = el("p", {
-      className: "umysly-admin__form-error",
-      role: "alert",
-      hidden: true,
-    });
-    form.appendChild(general);
-
-    var cancel = el("button", {
-      type: "button",
-      className: "umysly-admin__button is-secondary",
-      text: "Zrušiť",
-    });
-    var submit = el("button", {
-      type: "submit",
-      className: "umysly-admin__button is-primary",
-      text: "Stiahnuť PDF",
-    });
-    form.appendChild(
-      el("div", { className: "umysly-admin__dialog-actions" }, [
-        cancel,
-        submit,
-      ]),
-    );
-
-    cancel.addEventListener("click", closeDialog);
-    form.addEventListener("submit", function (event) {
+    printForm.addEventListener("submit", function (event) {
       event.preventDefault();
       if (busy) {
         return;
       }
       busy = true;
-      submit.disabled = true;
-      submit.textContent = "Pripravujem…";
-      general.hidden = true;
+      printSubmit.disabled = true;
+      printSubmit.textContent = "Pripravujem…";
+      printError.hidden = true;
 
-      var month = picker.value;
+      var month = printForm.elements.month.value;
       downloadMonth(month).then(function (result) {
         busy = false;
-        submit.disabled = false;
-        submit.textContent = "Stiahnuť PDF";
+        printSubmit.disabled = false;
+        printSubmit.textContent = "Stiahnuť PDF";
         if (result.success) {
-          closeDialog();
           showToast("PDF mesiaca " + monthLabel(month) + " bolo stiahnuté.", false);
         } else {
-          general.textContent = result.message;
-          general.hidden = false;
+          printError.textContent = result.message;
+          printError.hidden = false;
         }
       });
     });
+  }
 
-    dialog.appendChild(form);
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
+  // Section "Všeobecné úmysly": filter and search run in the browser, every change comes back from the
+  // server as the refreshed section.
+  var generalSection = root.querySelector('[data-umysly-section="vseobecne"]');
+  var generalFilter = "pending";
+  var generalQuery = "";
+
+  function foldText(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  }
+
+  function applyGeneralFilter() {
+    if (!generalSection) {
+      return;
     }
-    submit.focus();
+
+    var query = foldText(generalQuery).trim();
+    var shown = 0;
+    Array.prototype.forEach.call(
+      generalSection.querySelectorAll("[data-umysly-general-item]"),
+      function (item) {
+        var matchesFilter =
+          generalFilter === "all" ||
+          item.getAttribute("data-status") === generalFilter;
+        var haystack = foldText(
+          [
+            item.getAttribute("data-intention"),
+            item.getAttribute("data-note"),
+            item.getAttribute("data-served-by"),
+          ].join(" "),
+        );
+        var visible = matchesFilter && (!query || haystack.indexOf(query) !== -1);
+        item.hidden = !visible;
+        if (visible) {
+          shown += 1;
+        }
+      },
+    );
+
+    Array.prototype.forEach.call(
+      generalSection.querySelectorAll('[data-umysly-action="general-filter"]'),
+      function (tab) {
+        tab.setAttribute(
+          "aria-pressed",
+          tab.getAttribute("data-filter") === generalFilter ? "true" : "false",
+        );
+      },
+    );
+
+    var empty = generalSection.querySelector("[data-umysly-general-empty]");
+    if (empty) {
+      var messages = {
+        pending: "Žiadne čakajúce úmysly.",
+        served: "Zatiaľ nie sú žiadne odslúžené úmysly.",
+        all: "Zatiaľ nie sú zadané žiadne úmysly.",
+      };
+      empty.textContent = query
+        ? "Pre tento text sa nenašli žiadne úmysly."
+        : messages[generalFilter];
+      empty.hidden = shown > 0;
+    }
+  }
+
+  function updateBadges(badges) {
+    Array.prototype.forEach.call(
+      root.querySelectorAll("[data-umysly-badge]"),
+      function (badge) {
+        var text = (badges || {})[badge.getAttribute("data-umysly-badge")];
+        badge.textContent = text || "";
+        badge.hidden = !text;
+      },
+    );
+  }
+
+  function replaceGeneral(data) {
+    if (!generalSection) {
+      return;
+    }
+
+    generalSection.innerHTML = data.general_html;
+    var search = generalSection.querySelector("[data-umysly-general-search]");
+    if (search) {
+      search.value = generalQuery;
+    }
+    applyGeneralFilter();
+    updateBadges(data.badges);
+
+    var item =
+      data.general_id &&
+      generalSection.querySelector(
+        '[data-general-id="' + data.general_id + '"]',
+      );
+    if (item && !item.hidden) {
+      item.classList.add("is-flash");
+      window.setTimeout(function () {
+        item.classList.remove("is-flash");
+      }, 1800);
+    }
+  }
+
+  if (generalSection) {
+    generalSection.addEventListener("input", function (event) {
+      if (event.target.hasAttribute("data-umysly-general-search")) {
+        generalQuery = event.target.value;
+        applyGeneralFilter();
+      }
+    });
+    applyGeneralFilter();
+  }
+
+  function generalNames() {
+    var holder = generalSection.querySelector("[data-served-names]");
+    try {
+      return JSON.parse(holder.getAttribute("data-served-names")) || [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function openGeneralDialog(item) {
+    var source = item
+      ? {
+          intention: item.getAttribute("data-intention"),
+          donation: (item.getAttribute("data-donation") || "")
+            .replace(/\.00$/, "")
+            .replace(".", ","),
+          note: item.getAttribute("data-note") || "",
+          received: item.getAttribute("data-received"),
+        }
+      : { intention: "", donation: "", note: "", received: todayOnUserComputer() };
+
+    var fields = intentionAndDonationFields(source);
+    fields[0].hint = "Napr.: ZBP, BP, †";
+    fields.push({
+      name: "received_date",
+      label: "Dátum zadania",
+      type: "date",
+      value: source.received,
+      hint: "Kedy bol úmysel prijatý.",
+    });
+
+    openDialog({
+      title: item ? "Upraviť všeobecný úmysel" : "Pridať všeobecný úmysel",
+      subtitle: item
+        ? ""
+        : "Úmysel nemá dátum ani čas. Čaká, kým ho niekto odslúži.",
+      fields: fields,
+      submitLabel: item ? "Uložiť" : "Pridať úmysel",
+      action: "umysly_admin_save_general",
+      params: item
+        ? {
+            general_id: item.getAttribute("data-general-id"),
+            rev: item.getAttribute("data-rev"),
+          }
+        : { general_id: 0 },
+      secondary: item
+        ? {
+            label: "Odstrániť úmysel",
+            mobileLabel: "Odstrániť",
+            onClick: function () {
+              openGeneralDeleteDialog(item);
+            },
+          }
+        : null,
+    });
+  }
+
+  function generalSummary(item, withServed) {
+    var details = el("dl", { className: "umysly-admin__summary" });
+    function line(label, value) {
+      if (!value) {
+        return;
+      }
+      details.appendChild(el("dt", { text: label }));
+      details.appendChild(el("dd", { text: value }));
+    }
+    line("Úmysel", item.getAttribute("data-intention"));
+    line("Milodar", formatDonation(item.getAttribute("data-donation")));
+    line("Poznámka", item.getAttribute("data-note"));
+    if (withServed) {
+      line("Odslúžil", item.getAttribute("data-served-by"));
+      line("Dátum odslúženia", displayDate(item.getAttribute("data-served-date")));
+    }
+    return details;
+  }
+
+  function displayDate(iso) {
+    var part = (iso || "").split("-");
+    return part.length === 3 ? +part[2] + "." + +part[1] + "." + part[0] : "";
+  }
+
+  function openGeneralDeleteDialog(item) {
+    openDialog({
+      title: "Naozaj odstrániť tento úmysel?",
+      subtitle: "Odstránenie nemožno vrátiť späť.",
+      body: generalSummary(item, true),
+      submitLabel: "Odstrániť úmysel",
+      danger: true,
+      action: "umysly_admin_delete_general",
+      params: {
+        general_id: item.getAttribute("data-general-id"),
+        rev: item.getAttribute("data-rev"),
+      },
+    });
+  }
+
+  function openServeDialog(item) {
+    openDialog({
+      title: "Označiť ako odslúžený",
+      body: generalSummary(item, false),
+      fields: [
+        {
+          name: "served_by",
+          label: "Kto odslúžil",
+          maxLength: 120,
+          suggestions: generalNames(),
+          placeholder: "napr. P. Jozef",
+        },
+        {
+          name: "served_date",
+          label: "Kedy odslúžil",
+          type: "date",
+          value: todayOnUserComputer(),
+        },
+      ],
+      submitLabel: "Označiť ako odslúžený",
+      action: "umysly_admin_serve_general",
+      params: {
+        general_id: item.getAttribute("data-general-id"),
+        rev: item.getAttribute("data-rev"),
+      },
+    });
+  }
+
+  function openUnserveDialog(item) {
+    openDialog({
+      title: "Vrátiť úmysel späť?",
+      subtitle: "Úmysel sa vráti medzi čakajúce a údaje o odslúžení sa zmažú.",
+      body: generalSummary(item, true),
+      submitLabel: "Vrátiť späť",
+      action: "umysly_admin_unserve_general",
+      params: {
+        general_id: item.getAttribute("data-general-id"),
+        rev: item.getAttribute("data-rev"),
+      },
+    });
+  }
+
+  // Sections of the console. The URL hash (#kalendar, #vseobecne, ...) selects one, so the browser's
+  // back button, bookmarks and shared links work without reloading the page.
+  var app = root.querySelector("[data-umysly-app]");
+  if (app) {
+    var sections = Array.prototype.slice.call(
+      app.querySelectorAll("[data-umysly-section]"),
+    );
+    var links = Array.prototype.slice.call(
+      app.querySelectorAll("[data-umysly-nav]"),
+    );
+    var currentSection = "";
+
+    var sectionFromHash = function () {
+      var key = window.location.hash.replace(/^#/, "");
+      var known = sections.some(function (section) {
+        return section.getAttribute("data-umysly-section") === key;
+      });
+      return known ? key : app.getAttribute("data-default-section");
+    };
+
+    var showSection = function (key, moveFocus) {
+      if (key === currentSection) {
+        return;
+      }
+      currentSection = key;
+
+      sections.forEach(function (section) {
+        section.hidden = section.getAttribute("data-umysly-section") !== key;
+      });
+      links.forEach(function (link) {
+        if (link.getAttribute("data-umysly-nav") === key) {
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
+
+      app.dispatchEvent(
+        new CustomEvent("umysly:section", { detail: { section: key } }),
+      );
+
+      if (moveFocus) {
+        var active = sections.filter(function (section) {
+          return !section.hidden;
+        })[0];
+        var top = app.getBoundingClientRect().top;
+        if (top < 0) {
+          window.scrollTo({ top: window.pageYOffset + top - 16 });
+        }
+        if (active) {
+          active.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    window.addEventListener("hashchange", function () {
+      showSection(sectionFromHash(), true);
+    });
+    showSection(sectionFromHash(), false);
   }
 
   // Touch devices have no hover: a tap on the note icon shows or hides its tooltip.
@@ -1431,6 +1694,7 @@
     var action = button.getAttribute("data-umysly-action");
     var day = button.closest(".umysly-intentions__day");
     var row = button.closest(".umysly-admin__mass");
+    var generalItem = button.closest("[data-umysly-general-item]");
     lastTrigger = button;
 
     if (action === "edit-mass" && day && row) {
@@ -1439,8 +1703,17 @@
       openAddDialog();
     } else if (action === "edit-day" && day) {
       openDayDialog(day);
-    } else if (action === "print") {
-      openPrintDialog();
+    } else if (action === "add-general") {
+      openGeneralDialog(null);
+    } else if (action === "edit-general" && generalItem) {
+      openGeneralDialog(generalItem);
+    } else if (action === "serve-general" && generalItem) {
+      openServeDialog(generalItem);
+    } else if (action === "unserve-general" && generalItem) {
+      openUnserveDialog(generalItem);
+    } else if (action === "general-filter") {
+      generalFilter = button.getAttribute("data-filter");
+      applyGeneralFilter();
     }
   });
 })();

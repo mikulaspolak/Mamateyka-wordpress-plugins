@@ -284,4 +284,78 @@ class Umysly_Validator
 
         return array('values' => array('type' => $type, 'name' => $name), 'errors' => $errors);
     }
+
+    /**
+     * Validate the editable fields of a general intention (no date or time of its own, only when it was received).
+     *
+     * @param array<string, mixed> $input intention, donation, note, received_date
+     * @return array{values:array<string,mixed>,errors:array<string,string>}
+     */
+    public static function validate_general(array $input)
+    {
+        $errors = array();
+
+        $intention = self::clean_text($input['intention'] ?? '');
+        if ('' === $intention) {
+            $errors['intention'] = 'Zadajte úmysel.';
+        } elseif (self::length($intention) > self::MAX_INTENTION) {
+            $errors['intention'] = sprintf('Úmysel môže mať najviac %d znakov.', self::MAX_INTENTION);
+        }
+
+        list($donation_ok, $donation) = self::normalize_donation($input['donation'] ?? '');
+        if (! $donation_ok) {
+            $errors['donation'] = 'Milodar musí byť číslo od 0 do 99 999,99 (napr. 10 alebo 12,50).';
+        }
+
+        $note = self::clean_text($input['note'] ?? '');
+        if (self::length($note) > self::MAX_NOTE) {
+            $errors['note'] = sprintf('Poznámka môže mať najviac %d znakov.', self::MAX_NOTE);
+        }
+
+        $received_raw = isset($input['received_date']) ? trim((string) $input['received_date']) : '';
+        $received = self::normalize_date($received_raw);
+        if ('' === $received_raw) {
+            $errors['received_date'] = 'Zadajte dátum, kedy bol úmysel prijatý.';
+        } elseif (null === $received) {
+            $errors['received_date'] = 'Neplatný dátum.';
+        }
+
+        return array(
+            'values' => array(
+                'intention' => $intention,
+                'donation' => $donation,
+                'note' => $note,
+                'received_date' => $received,
+            ),
+            'errors' => $errors,
+        );
+    }
+
+    /**
+     * Validate who celebrated a general intention and when.
+     *
+     * @param array<string, mixed> $input served_by, served_date
+     * @return array{values:array<string,mixed>,errors:array<string,string>}
+     */
+    public static function validate_served(array $input)
+    {
+        $errors = array();
+
+        $by = self::clean_text($input['served_by'] ?? '');
+        if ('' === $by) {
+            $errors['served_by'] = 'Zadajte, kto úmysel odslúžil.';
+        } elseif (self::length($by) > self::MAX_PRIEST) {
+            $errors['served_by'] = sprintf('Meno môže mať najviac %d znakov.', self::MAX_PRIEST);
+        }
+
+        $date_raw = isset($input['served_date']) ? trim((string) $input['served_date']) : '';
+        $date = self::normalize_date($date_raw);
+        if ('' === $date_raw) {
+            $errors['served_date'] = 'Zadajte dátum odslúženia.';
+        } elseif (null === $date) {
+            $errors['served_date'] = 'Neplatný dátum.';
+        }
+
+        return array('values' => array('served_by' => $by, 'served_date' => $date), 'errors' => $errors);
+    }
 }

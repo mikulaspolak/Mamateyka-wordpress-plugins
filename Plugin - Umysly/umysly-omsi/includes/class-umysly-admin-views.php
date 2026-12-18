@@ -1,0 +1,223 @@
+<?php
+
+/**
+ * Markup of the admin console: the side navigation and the sections that are switched without reloading.
+ */
+
+if (! defined('ABSPATH')) {
+    exit;
+}
+
+if (class_exists('Umysly_Admin_Views')) {
+    return;
+}
+
+class Umysly_Admin_Views
+{
+    /**
+     * Section key (also the URL hash) => navigation label. The first one is shown when the hash is empty.
+     */
+    const SECTIONS = array(
+        'kalendar' => 'Kalendár omší',
+        'vseobecne' => 'Všeobecné úmysly',
+        'statistiky' => 'Štatistiky',
+        'tlac' => 'Tlač',
+    );
+
+    /**
+     * @param array<string, string> $contents Section key => section HTML (every key of SECTIONS).
+     * @param array<string, string> $badges Section key => short text shown next to the label.
+     * @return string
+     */
+    public static function app(array $contents, array $badges = array())
+    {
+        $keys = array_keys(self::SECTIONS);
+        $output = '<div class="umysly-app" data-umysly-app data-default-section="' . esc_attr($keys[0]) . '">'
+            . self::nav($badges)
+            . '<div class="umysly-app__main">';
+
+        foreach (self::SECTIONS as $key => $label) {
+            $output .= '<section class="umysly-app__section" id="umysly-section-' . esc_attr($key) . '"'
+                . ' data-umysly-section="' . esc_attr($key) . '" aria-label="' . esc_attr($label) . '" tabindex="-1"'
+                . ($key === $keys[0] ? '' : ' hidden') . '>'
+                . ($contents[$key] ?? '')
+                . '</section>';
+        }
+
+        return $output . '</div></div>';
+    }
+
+    /**
+     * @param array<string, string> $badges
+     * @return string
+     */
+    private static function nav(array $badges)
+    {
+        $output = '<nav class="umysly-app__nav" aria-label="Sekcie správy úmyslov"><ul>';
+        foreach (self::SECTIONS as $key => $label) {
+            $badge = isset($badges[$key]) && '' !== $badges[$key]
+                ? '<span class="umysly-app__badge" data-umysly-badge="' . esc_attr($key) . '">' . esc_html($badges[$key]) . '</span>'
+                : '<span class="umysly-app__badge" data-umysly-badge="' . esc_attr($key) . '" hidden></span>';
+            $output .= '<li><a class="umysly-app__link" href="#' . esc_attr($key) . '" data-umysly-nav="' . esc_attr($key) . '">'
+                . self::icon($key)
+                . '<span class="umysly-app__label">' . esc_html($label) . '</span>'
+                . $badge
+                . '</a></li>';
+        }
+
+        return $output . '</ul></nav>';
+    }
+
+    /**
+     * @param string $title
+     * @param string $lead
+     * @return string
+     */
+    public static function header($title, $lead = '')
+    {
+        return '<header class="umysly-app__header"><h2>' . esc_html($title) . '</h2>'
+            . ('' !== $lead ? '<p>' . esc_html($lead) . '</p>' : '')
+            . '</header>';
+    }
+
+    /**
+     * The monthly PDF: the settings that used to open from the print button of the calendar.
+     *
+     * @param array{months:string[],default:string} $print
+     * @return string
+     */
+    public static function print_section(array $print)
+    {
+        $output = self::header('Tlač', 'Mesačný rozpis omší na vytlačenie.')
+            . '<form class="umysly-app__card umysly-print-form" data-umysly-print-form>'
+            . '<div class="umysly-admin__field">'
+            . '<label for="umysly-print-month">Mesiac</label>'
+            . '<select id="umysly-print-month" name="month">';
+
+        foreach ($print['months'] as $month) {
+            $output .= '<option value="' . esc_attr($month) . '"' . selected($month, $print['default'], false) . '>'
+                . esc_html(Umysly_Schedule::month_label($month)) . '</option>';
+        }
+
+        return $output . '</select>'
+            . '<small class="umysly-admin__hint">Stiahne sa jedno PDF vo formáte A4 rozdelené na tri strany.</small>'
+            . '</div>'
+            . '<p class="umysly-admin__form-error" role="alert" data-umysly-print-error hidden></p>'
+            . '<div class="umysly-app__actions">'
+            . '<button type="submit" class="umysly-admin__button is-primary">Stiahnuť PDF</button>'
+            . '</div></form>';
+    }
+
+    /**
+     * @param string $title
+     * @param string $text
+     * @return string
+     */
+    public static function placeholder($title, $text)
+    {
+        return self::header($title) . '<p class="umysly-app__card umysly-app__empty">' . esc_html($text) . '</p>';
+    }
+
+    /**
+     * General intentions: the list with its filter, search and the add button.
+     *
+     * @param array<int, array<string, mixed>> $items From Umysly_General::all().
+     * @param array{pending:int,served:int,all:int} $counts
+     * @param string[] $names Suggested names for "who celebrated".
+     * @return string
+     */
+    public static function general_section(array $items, array $counts, array $names)
+    {
+        $output = self::header('Všeobecné úmysly', 'Úmysly bez dátumu, ktoré čakajú, kým ich niekto odslúži.')
+            . '<div class="umysly-general" data-umysly-general data-served-names="' . esc_attr((string) wp_json_encode(array_values($names))) . '">'
+            . '<div class="umysly-general__controls">'
+            . '<div class="umysly-general__tabs" role="group" aria-label="Filter úmyslov">';
+
+        $tabs = array('pending' => 'Čakajúce', 'served' => 'Odslúžené', 'all' => 'Všetky');
+        foreach ($tabs as $key => $label) {
+            $output .= '<button type="button" class="umysly-general__tab" data-umysly-action="general-filter"'
+                . ' data-filter="' . esc_attr($key) . '" aria-pressed="' . ('pending' === $key ? 'true' : 'false') . '">'
+                . esc_html($label) . ' <span class="umysly-general__count">' . (int) $counts[$key] . '</span></button>';
+        }
+
+        $output .= '</div>'
+            . '<div class="umysly-general__search">'
+            . '<label class="umysly-intentions__screen-reader-text" for="umysly-general-search">Vyhľadať úmysel</label>'
+            . '<input type="search" id="umysly-general-search" data-umysly-general-search placeholder="Hľadať úmysel" autocomplete="off">'
+            . '</div>'
+            . '<button type="button" class="umysly-admin__button is-primary umysly-general__add" data-umysly-action="add-general">+ Pridať úmysel</button>'
+            . '</div>';
+
+        $output .= '<ul class="umysly-general__list">';
+        foreach ($items as $item) {
+            $output .= self::general_item($item);
+        }
+        $output .= '</ul>'
+            . '<p class="umysly-general__empty" data-umysly-general-empty role="status" hidden></p>'
+            . '</div>';
+
+        return $output;
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     * @return string
+     */
+    private static function general_item(array $item)
+    {
+        $served = null !== $item['served_date'];
+        $meta = '<span>Zadané ' . esc_html(Umysly_Schedule::long_date($item['received_date'])) . '</span>';
+        if (null !== $item['donation']) {
+            $meta .= '<span>Milodar: ' . esc_html(Umysly_Schedule::format_donation($item['donation'])) . '</span>';
+        }
+
+        $output = '<li class="umysly-general__item' . ($served ? ' is-served' : '') . '" data-umysly-general-item'
+            . ' data-general-id="' . (int) $item['id'] . '" data-rev="' . (int) $item['rev'] . '"'
+            . ' data-status="' . ($served ? 'served' : 'pending') . '"'
+            . ' data-intention="' . esc_attr($item['intention']) . '"'
+            . ' data-donation="' . esc_attr((string) $item['donation']) . '"'
+            . ' data-note="' . esc_attr($item['note']) . '"'
+            . ' data-received="' . esc_attr($item['received_date']) . '"'
+            . ' data-served-date="' . esc_attr((string) $item['served_date']) . '"'
+            . ' data-served-by="' . esc_attr($item['served_by']) . '">'
+            . '<div class="umysly-general__main">'
+            . '<p class="umysly-general__text">' . esc_html($item['intention']) . '</p>'
+            . '<p class="umysly-general__meta">' . $meta . '</p>';
+
+        if ('' !== $item['note']) {
+            $output .= '<p class="umysly-general__note"><span>Poznámka:</span> ' . esc_html($item['note']) . '</p>';
+        }
+        if ($served) {
+            $output .= '<p class="umysly-general__served">Odslúžil: <strong>' . esc_html($item['served_by']) . '</strong> · '
+                . esc_html(Umysly_Schedule::long_date($item['served_date'])) . '</p>';
+        }
+
+        $output .= '</div><div class="umysly-general__actions">'
+            . ($served
+                ? '<button type="button" class="umysly-admin__button" data-umysly-action="unserve-general">Vrátiť späť</button>'
+                : '<button type="button" class="umysly-admin__button is-primary" data-umysly-action="serve-general">Odslúžiť</button>')
+            . '<button type="button" class="umysly-admin__icon-button" data-umysly-action="edit-general" aria-label="Upraviť úmysel" title="Upraviť úmysel">'
+            . '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 14.5V17h2.5L15 7.5 12.5 5 3 14.5zM16.7 5.8a.9.9 0 0 0 0-1.3l-1.2-1.2a.9.9 0 0 0-1.3 0l-1 1 2.5 2.5 1-1z" fill="currentColor"/></svg>'
+            . '</button></div></li>';
+
+        return $output;
+    }
+
+    /**
+     * @param string $key
+     * @return string
+     */
+    private static function icon($key)
+    {
+        $paths = array(
+            'kalendar' => '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+            'vseobecne' => '<path d="M4 6.5h16M4 12h16M4 17.5h10"/>',
+            'statistiky' => '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+            'tlac' => '<path d="M7 8V3.5h10V8M7 17H4.5v-7.5h15V17H17M7 14h10v6.5H7z"/>',
+        );
+
+        return '<svg class="umysly-app__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"'
+            . ' stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+            . ($paths[$key] ?? '') . '</svg>';
+    }
+}

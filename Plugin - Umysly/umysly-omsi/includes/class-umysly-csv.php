@@ -309,7 +309,7 @@ class Umysly_Csv
         return $columns;
     }
 
-    private static function detect_delimiter($content)
+    public static function detect_delimiter($content)
     {
         $first = '';
         foreach (preg_split('/\R/', $content) as $line) {
@@ -335,7 +335,7 @@ class Umysly_Csv
     /**
      * @return string|null
      */
-    private static function ensure_utf8($content, array &$result)
+    public static function ensure_utf8($content, array &$result)
     {
         if (1 === preg_match('//u', $content)) {
             return $content;
@@ -357,7 +357,7 @@ class Umysly_Csv
         return $converted;
     }
 
-    private static function export_donation($donation)
+    public static function export_donation($donation)
     {
         $number = (float) $donation;
 
@@ -372,7 +372,7 @@ class Umysly_Csv
         return 1 === preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
     }
 
-    private static function unprotect($value)
+    public static function unprotect($value)
     {
         $value = (string) $value;
 
@@ -383,7 +383,7 @@ class Umysly_Csv
      * @param array<int, string> $fields
      * @param array<int, int> $protected Indexes of text fields that need the formula guard.
      */
-    private static function line(array $fields, array $protected)
+    public static function line(array $fields, array $protected)
     {
         $encoded = array();
         foreach (array_values($fields) as $index => $field) {
@@ -400,7 +400,7 @@ class Umysly_Csv
         return implode(';', $encoded) . "\r\n";
     }
 
-    private static function excerpt($value)
+    public static function excerpt($value)
     {
         $value = Umysly_Validator::clean_text($value);
 

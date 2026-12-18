@@ -8,8 +8,13 @@ for the Mamateyka website.
 - **Farske oznamy** — parish announcements and image galleries from Google Drive.
 - **Umysly omsi** — standalone, database based Mass intentions and parish
   liturgical calendar (no Google Drive): public list `[umysly-svatych-omsi-nove]`,
-  password protected editing `[umysly-svatych-omsi-admin]` (with a printable
-  A4 PDF of any Monday–Sunday week), CSV import / export and snapshots.
+  password protected console `[umysly-svatych-omsi-admin]` with a side
+  navigation (bottom bar on mobile): *Kalendár omší* (editing of months),
+  *Všeobecné úmysly* (intentions without a date: waiting / served, who and
+  when, search), *Štatistiky* (placeholder, in preparation) and *Tlač*
+  (printable A4 PDF of a chosen month). CSV import / export (calendar and
+  general intentions separately) and snapshots that also back up the general
+  intentions.
   Each Mass can carry an internal note (CSV column `poznamka`): shown only in
   the editing page as a tooltip icon, never publicly and not in the PDF.
 - **Knizica Mamateyka** — a small library catalogue and reservation plugin.
