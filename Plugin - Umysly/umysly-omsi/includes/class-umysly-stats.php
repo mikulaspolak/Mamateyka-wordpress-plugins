@@ -78,7 +78,6 @@ class Umysly_Stats
         $months = array_values(array_map(static function ($row) {
             $row['donations'] = round($row['donations'], 2);
             $row['general_donations'] = round($row['general_donations'], 2);
-            $row['complete'] = $row['masses'] > 0 && $row['filled'] === $row['masses'];
 
             return $row;
         }, $months));

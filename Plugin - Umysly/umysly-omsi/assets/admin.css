@@ -262,7 +262,7 @@ html.umysly-app-open body {
 
 .umysly-stats__cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
   margin: 0 0 1rem;
 }
@@ -307,14 +307,42 @@ html.umysly-app-open body {
 @media (max-width: 900px) {
   .umysly-stats__cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .umysly-stats__card {
+    padding: 0.8rem 0.9rem;
+  }
+
+  .umysly-stats__label {
+    min-height: 2.6em;
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+
+  .umysly-stats__value {
+    font-size: 1.6rem;
+  }
+
+  .umysly-stats__note {
+    font-size: 0.78rem;
+    line-height: 1.3;
   }
 
   .umysly-stats__charts {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .umysly-stats__canvas {
+    height: 14rem;
+  }
+
+  .umysly-stats__toolbar select {
+    flex: 1 1 auto;
+  }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 340px) {
   .umysly-stats__cards {
     grid-template-columns: minmax(0, 1fr);
   }

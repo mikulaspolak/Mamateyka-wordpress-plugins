@@ -1798,9 +1798,6 @@
     function renderFigures(rows) {
       var masses = sum(rows, "masses");
       var filled = sum(rows, "filled");
-      var incomplete = rows.filter(function (row) {
-        return !row.complete;
-      });
       var general = statsData.general;
       var served = sum(rows, "general_served");
 
@@ -1815,8 +1812,6 @@
         '[data-stat-note="avgdonation"]',
         donated ? "z " + formatNumber(donated) + " omší s milodarom" : "žiadne milodary",
       );
-      setText('[data-stat="incomplete"]', formatNumber(incomplete.length));
-      setText('[data-stat-note="incomplete"]', "z " + rows.length + " mesiacov");
       setText('[data-stat="pending"]', formatNumber(general.pending));
       setText(
         '[data-stat-note="pending"]',
@@ -1830,7 +1825,7 @@
       );
       setText(
         '[data-stat-note="wait"]',
-        served ? "od zadania po odslúženie, z " + formatNumber(served) + " úmyslov" : "zatiaľ nič odslúžené",
+        served ? "všeobecného úmyslu od zadania po odslúženie (z " + formatNumber(served) + ")" : "zatiaľ nič odslúžené",
       );
 
       fillTable(statsRoot.querySelector("[data-umysly-stats-rows]"), rows, function (row) {

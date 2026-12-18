@@ -112,10 +112,9 @@ class Umysly_Admin_Views
             'masses' => 'Omše',
             'fill' => 'Obsadenosť úmyslov',
             'avgdonation' => 'Priemerný milodar za omšu',
-            'incomplete' => 'Neúplné mesiace',
             'pending' => 'Čakajúce všeobecné úmysly',
             'served' => 'Odslúžené všeobecné úmysly',
-            'wait' => 'Priemerná doba čakania na všeobecný úmysel',
+            'wait' => 'Priemerná doba čakania',
         );
         $output .= '<div class="umysly-stats__cards">';
         foreach ($cards as $key => $label) {

@@ -253,7 +253,6 @@ $stats = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15');
 same(array('2026-12', '2027-01', '2027-02'), array_column($stats['months'], 'month'), 'stats months include general-only months');
 same(array(2, 1, 0), array_column($stats['months'], 'masses'), 'stats count masses per month');
 same(array(1, 1, 0), array_column($stats['months'], 'filled'), 'stats count filled intentions');
-same(array(false, true, false), array_column($stats['months'], 'complete'), 'stats mark months with a missing intention');
 same(array(10.0, 5.5, 0.0), array_column($stats['months'], 'donations'), 'stats sum donations');
 same(array(0, 1, 1), array_column($stats['months'], 'general_served'), 'stats count served general intentions');
 same(array(0, 4, 40), array_column($stats['months'], 'general_wait_days'), 'stats sum waiting days of served general intentions per month');
