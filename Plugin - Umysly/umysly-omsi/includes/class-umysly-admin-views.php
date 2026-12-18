@@ -257,6 +257,9 @@ class Umysly_Admin_Views
             . '<label class="umysly-intentions__screen-reader-text" for="umysly-general-search">Vyhľadať úmysel</label>'
             . '<input type="search" id="umysly-general-search" data-umysly-general-search placeholder="Hľadať úmysel" autocomplete="off">'
             . '</div>'
+            . '<label class="umysly-intentions__screen-reader-text" for="umysly-general-sort">Zoradiť úmysly</label>'
+            . '<select id="umysly-general-sort" class="umysly-general__sort" data-umysly-general-sort>'
+            . '<option value="newest">Najnovšie</option><option value="oldest">Najstaršie</option></select>'
             . '<button type="button" class="umysly-admin__button is-primary umysly-general__add" data-umysly-action="add-general">+ Pridať úmysel</button>'
             . '</div>';
 

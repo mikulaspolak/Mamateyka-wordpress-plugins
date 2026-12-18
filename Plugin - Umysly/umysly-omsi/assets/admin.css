@@ -489,6 +489,17 @@ html.umysly-app-open body {
   min-width: 0;
 }
 
+.umysly-admin .umysly-general__sort {
+  flex: none;
+  min-width: 9.5rem;
+}
+
+@media (max-width: 600px) {
+  .umysly-admin .umysly-general__sort {
+    flex: 1 1 100%;
+  }
+}
+
 .umysly-general__search input {
   box-sizing: border-box;
   width: 100%;

@@ -1411,8 +1411,37 @@
   var generalSection = root.querySelector('[data-umysly-section="vseobecne"]');
   var generalFilter = "all";
   var generalQuery = "";
+  var generalSort = "newest";
   var GENERAL_PAGE = 50;
   var generalLimit = GENERAL_PAGE;
+
+  // Orders the cards by the day the intention was received; the server sends them newest first.
+  function sortGeneralList() {
+    var list = generalSection.querySelector(".umysly-general__list");
+    var select = generalSection.querySelector("[data-umysly-general-sort]");
+    if (select) {
+      select.value = generalSort;
+    }
+    if (!list) {
+      return;
+    }
+    var direction = generalSort === "oldest" ? 1 : -1;
+    Array.prototype.slice
+      .call(list.children)
+      .sort(function (a, b) {
+        var byDate = a
+          .getAttribute("data-received")
+          .localeCompare(b.getAttribute("data-received"));
+        return (
+          direction *
+          (byDate ||
+            +a.getAttribute("data-general-id") - +b.getAttribute("data-general-id"))
+        );
+      })
+      .forEach(function (item) {
+        list.appendChild(item);
+      });
+  }
 
   function foldText(value) {
     return String(value || "")
@@ -1427,6 +1456,7 @@
       return;
     }
 
+    sortGeneralList();
     var query = foldText(generalQuery).trim();
     var matching = 0;
     var shown = 0;
@@ -1534,6 +1564,13 @@
     generalSection.addEventListener("input", function (event) {
       if (event.target.hasAttribute("data-umysly-general-search")) {
         generalQuery = event.target.value;
+        generalLimit = GENERAL_PAGE;
+        applyGeneralFilter();
+      }
+    });
+    generalSection.addEventListener("change", function (event) {
+      if (event.target.hasAttribute("data-umysly-general-sort")) {
+        generalSort = event.target.value;
         generalLimit = GENERAL_PAGE;
         applyGeneralFilter();
       }
