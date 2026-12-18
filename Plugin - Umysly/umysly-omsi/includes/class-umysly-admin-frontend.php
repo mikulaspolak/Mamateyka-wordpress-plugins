@@ -211,7 +211,7 @@ class Umysly_Admin_Frontend
      */
     public static function register_ajax()
     {
-        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'print_general', 'save_general', 'delete_general', 'serve_general', 'unserve_general') as $operation) {
+        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'print_general', 'save_general', 'delete_general', 'restore_general', 'restore_mass', 'serve_general', 'unserve_general') as $operation) {
             add_action('wp_ajax_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
             add_action('wp_ajax_nopriv_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
         }
@@ -291,7 +291,50 @@ class Umysly_Admin_Frontend
             self::fail_from_error($deleted);
         }
 
-        self::respond($deleted['date'], 'Omša zmazaná.');
+        self::respond($deleted['date'], 'Omša zmazaná.', array(
+            'action' => 'umysly_admin_restore_mass',
+            'params' => array(
+                'date' => $deleted['date'],
+                'time' => $deleted['time'],
+                'intention' => $deleted['intention'],
+                'donation' => (string) $deleted['donation'],
+                'priest' => $deleted['priest'],
+                'note' => (string) ($deleted['note'] ?? ''),
+            ),
+        ));
+    }
+
+    /**
+     * Put back a Mass that was just deleted ("Vrátiť" in the toast).
+     *
+     * @return void
+     */
+    public static function ajax_restore_mass()
+    {
+        self::guard();
+
+        $date = Umysly_Validator::normalize_date(self::post('date'));
+        if (null === $date) {
+            self::fail('Neplatný dátum.', 400);
+        }
+        $validated = Umysly_Validator::validate_mass(array(
+            'time' => self::post('time'),
+            'intention' => self::post('intention'),
+            'donation' => self::post('donation'),
+            'priest' => self::post('priest'),
+            'note' => self::post('note'),
+        ));
+        if (! empty($validated['errors'])) {
+            self::fail('Omšu sa nepodarilo vrátiť späť.', 422, $validated['errors']);
+        }
+
+        Umysly_Snapshots::ensure_daily();
+        $restored = Umysly_DB::add_mass($date, $validated['values']);
+        if (is_wp_error($restored)) {
+            self::fail('Omšu nemožno vrátiť späť: ' . $restored->get_error_message(), 409);
+        }
+
+        self::respond($date, 'Omša bola vrátená späť.');
     }
 
     /**
@@ -381,7 +424,53 @@ class Umysly_Admin_Frontend
             self::fail_from_error($deleted);
         }
 
-        self::respond_general(0, 'Úmysel zmazaný.');
+        self::respond_general(0, 'Úmysel zmazaný.', array(
+            'action' => 'umysly_admin_restore_general',
+            'params' => array(
+                'intention' => $deleted['intention'],
+                'donation' => (string) $deleted['donation'],
+                'note' => $deleted['note'],
+                'received_date' => $deleted['received_date'],
+                'served_by' => $deleted['served_by'],
+                'served_date' => (string) $deleted['served_date'],
+            ),
+        ));
+    }
+
+    /**
+     * Put back a general intention that was just deleted ("Vrátiť" in the toast).
+     *
+     * @return void
+     */
+    public static function ajax_restore_general()
+    {
+        self::guard();
+
+        $validated = Umysly_Validator::validate_general(array(
+            'intention' => self::post('intention'),
+            'donation' => self::post('donation'),
+            'note' => self::post('note'),
+            'received_date' => self::post('received_date'),
+        ));
+        $errors = $validated['errors'];
+        $item = $validated['values'] + array('served_by' => '', 'served_date' => null);
+
+        if ('' !== self::post('served_date') || '' !== self::post('served_by')) {
+            $served = Umysly_Validator::validate_served(array('served_by' => self::post('served_by'), 'served_date' => self::post('served_date')));
+            $errors += $served['errors'];
+            $item = array_merge($item, $served['values']);
+        }
+        if (! empty($errors)) {
+            self::fail('Úmysel sa nepodarilo vrátiť späť.', 422, $errors);
+        }
+
+        Umysly_Snapshots::ensure_daily();
+        $result = Umysly_General::import(array($item), false);
+        if (is_wp_error($result)) {
+            self::fail($result->get_error_message(), 500);
+        }
+
+        self::respond_general(0, 'Úmysel bol vrátený späť.');
     }
 
     /**
@@ -433,17 +522,28 @@ class Umysly_Admin_Frontend
      *
      * @param int $general_id Intention to highlight, 0 for none.
      * @param string $message
+     * @param array{action:string,params:array<string,string>}|null $undo What the "Vrátiť" button sends.
      * @return void
      */
-    private static function respond_general($general_id, $message)
+    private static function respond_general($general_id, $message, $undo = null)
     {
         wp_send_json_success(array(
             'message' => $message,
+            'undo' => $undo,
+            'stats' => self::stats_payload(),
             'general_id' => $general_id,
             'general_html' => self::general_html(),
             'print_html' => self::print_html(),
             'badges' => (object) self::badges(),
         ));
+    }
+
+    /**
+     * @return array<string, mixed> Current figures for the statistics section.
+     */
+    private static function stats_payload()
+    {
+        return Umysly_Admin_Views::stats_payload(Umysly_Stats::build(Umysly_DB::get_days(), Umysly_General::all(), wp_date('Y-m-d')));
     }
 
     /**
@@ -467,7 +567,7 @@ class Umysly_Admin_Frontend
      */
     private static function general_html()
     {
-        return Umysly_Admin_Views::general_section(Umysly_General::all(), Umysly_General::counts(), Umysly_General::served_by_names());
+        return Umysly_Admin_Views::general_section(Umysly_General::newest_first(), Umysly_General::counts(), Umysly_General::served_by_names());
     }
 
     /**
@@ -662,9 +762,10 @@ class Umysly_Admin_Frontend
      *
      * @param string $date
      * @param string $message
+     * @param array{action:string,params:array<string,string>}|null $undo What the "Vrátiť" button sends.
      * @return void
      */
-    private static function respond($date, $message)
+    private static function respond($date, $message, $undo = null)
     {
         Umysly_Cache::purge();
 
@@ -675,6 +776,8 @@ class Umysly_Admin_Frontend
 
         wp_send_json_success(array(
             'message' => $message,
+            'undo' => $undo,
+            'stats' => self::stats_payload(),
             'month' => $month,
             'date' => $date,
             'panel_html' => Umysly_Renderer::month_panel($month, $days, array('mode' => 'admin', 'today' => wp_date('Y-m-d')), false),

@@ -45,6 +45,21 @@ class Umysly_General
     }
 
     /**
+     * For the list in the console: newest first (by the day the intention was received).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function newest_first()
+    {
+        $items = self::all();
+        usort($items, static function ($a, $b) {
+            return array($b['received_date'], $b['id']) <=> array($a['received_date'], $a['id']);
+        });
+
+        return $items;
+    }
+
+    /**
      * @return array{pending:int,served:int,all:int}
      */
     public static function counts()

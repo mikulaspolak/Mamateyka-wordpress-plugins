@@ -55,10 +55,8 @@ class Umysly_Admin_Views
     {
         $output = '<nav class="umysly-app__nav" aria-label="Sekcie správy úmyslov">'
             . '<div class="umysly-app__brand">'
-            . '<svg class="umysly-app__brand-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"'
-            . ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
-            . '<path d="M24 3v8M20.5 6.5h7M24 11l9 8v8H15v-8zM9 27h30v16H9zM21 43V34a3 3 0 0 1 6 0v9M18 19.5v.01M30 19.5v.01"/>'
-            . '</svg><strong>Mamateyka</strong><span>SPRÁVA OMŠÍ</span></div><ul>';
+            . '<span class="umysly-app__brand-icon" aria-hidden="true" style="--umysly-logo:url(' . esc_url(UMYSLY_PLUGIN_URL . 'assets/logo.png') . ')"></span>'
+            . '<strong>Mamateyka</strong><span>SPRÁVA INTENCIÍ</span></div><ul>';
         foreach (self::SECTIONS as $key => $label) {
             $badge = isset($badges[$key]) && '' !== $badges[$key]
                 ? '<span class="umysly-app__badge" data-umysly-badge="' . esc_attr($key) . '">' . esc_html($badges[$key]) . '</span>'
@@ -90,38 +88,37 @@ class Umysly_Admin_Views
     }
 
     /**
-     * Statistics: placeholders built on real figures. The page draws the charts and the table in the browser.
+     * Statistics. The figures come from the server as JSON; the page draws the cards, charts and tables in the browser.
      *
-     * @param array{months:array,years:string[],default_year:string,general:array{pending:int,served:int,all:int}} $stats
+     * @param array{months:array,years:string[],default_year:string,general:array<string,mixed>} $stats
      * @param string $chart_src URL of the bundled Chart.js, loaded only when the section is opened.
      * @return string
      */
     public static function stats_section(array $stats, $chart_src)
     {
-        $output = self::header('Štatistiky', 'Zástupný náhľad: ukážka údajov a grafov, ktoré sa neskôr upravia.')
+        $output = self::header('Štatistiky', 'Prehľad omší, úmyslov a milodarov za vybrané obdobie.')
             . '<div class="umysly-stats" data-umysly-stats data-chart-src="' . esc_url($chart_src) . '"'
-            . ' data-stats="' . esc_attr((string) wp_json_encode(array(
-                'months' => $stats['months'],
-                'default_year' => $stats['default_year'],
-                'general' => $stats['general'],
-            ))) . '">'
+            . ' data-stats="' . esc_attr((string) wp_json_encode(self::stats_payload($stats))) . '">'
             . '<div class="umysly-stats__toolbar"><label for="umysly-stats-period">Obdobie</label>'
-            . '<select id="umysly-stats-period" data-umysly-stats-period>';
+            . '<select id="umysly-stats-period" data-umysly-stats-period>'
+            . '<option value="all"' . selected('all', $stats['default_year'], false) . '>Všetky roky</option>';
 
-        foreach ($stats['years'] as $year) {
+        foreach (array_reverse($stats['years']) as $year) {
             $output .= '<option value="' . esc_attr($year) . '"' . selected($year, $stats['default_year'], false) . '>' . esc_html($year) . '</option>';
         }
-        $output .= '<option value="all">Všetky roky</option></select></div>';
+        $output .= '</select></div>';
 
         $cards = array(
             'masses' => 'Omše',
-            'filled' => 'Omše s úmyslom',
-            'donations' => 'Milodary',
+            'fill' => 'Obsadenosť úmyslov',
+            'donations' => 'Milodary z omší',
+            'incomplete' => 'Neúplné mesiace',
             'pending' => 'Čakajúce všeobecné úmysly',
+            'served' => 'Odslúžené všeobecné úmysly',
         );
         $output .= '<div class="umysly-stats__cards">';
         foreach ($cards as $key => $label) {
-            $output .= '<div class="umysly-stats__card"><span class="umysly-stats__tag">Zástupný náhľad</span>'
+            $output .= '<div class="umysly-stats__card">'
                 . '<span class="umysly-stats__label">' . esc_html($label) . '</span>'
                 . '<strong class="umysly-stats__value" data-stat="' . esc_attr($key) . '">–</strong>'
                 . '<span class="umysly-stats__note" data-stat-note="' . esc_attr($key) . '"></span></div>';
@@ -130,21 +127,41 @@ class Umysly_Admin_Views
 
         $charts = array(
             'masses' => 'Omše a úmysly po mesiacoch',
+            'fill' => 'Obsadenosť úmyslov po mesiacoch (%)',
             'donations' => 'Milodary po mesiacoch (€)',
+            'general' => 'Odslúžené všeobecné úmysly po mesiacoch',
         );
         foreach ($charts as $key => $label) {
-            $output .= '<section class="umysly-stats__panel"><span class="umysly-stats__tag">Zástupný náhľad</span>'
+            $output .= '<section class="umysly-stats__panel">'
                 . '<h3>' . esc_html($label) . '</h3>'
                 . '<div class="umysly-stats__canvas"><canvas data-chart="' . esc_attr($key) . '" role="img" aria-label="' . esc_attr($label) . '"></canvas></div>'
                 . '</section>';
         }
 
-        return $output . '</div>'
-            . '<section class="umysly-stats__panel"><span class="umysly-stats__tag">Zástupný náhľad</span><h3>Prehľad po mesiacoch</h3>'
+        return $output . '</div><div class="umysly-stats__tables">'
+            . '<section class="umysly-stats__panel"><h3>Prehľad po mesiacoch</h3>'
             . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table"><thead><tr>'
-            . '<th scope="col">Mesiac</th><th scope="col">Omše</th><th scope="col">S úmyslom</th><th scope="col">Milodary</th><th scope="col">Odslúžené všeobecné</th>'
+            . '<th scope="col">Mesiac</th><th scope="col">Omše</th><th scope="col">S úmyslom</th><th scope="col">Obsadenosť</th>'
+            . '<th scope="col">Milodary</th><th scope="col">Odslúžené všeobecné</th>'
             . '</tr></thead><tbody data-umysly-stats-rows></tbody><tfoot data-umysly-stats-total></tfoot></table></div></section>'
-            . '</div>';
+            . '<section class="umysly-stats__panel"><h3>Top 10 mesiacov podľa milodarov</h3>'
+            . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table"><thead><tr>'
+            . '<th scope="col">#</th><th scope="col">Mesiac</th><th scope="col">Milodary</th>'
+            . '</tr></thead><tbody data-umysly-stats-top></tbody></table></div></section>'
+            . '<section class="umysly-stats__panel"><h3>Mesiace s chýbajúcimi úmyslami</h3>'
+            . '<ul class="umysly-stats__list" data-umysly-stats-incomplete></ul></section>'
+            . '</div></div>';
+    }
+
+    /**
+     * The part of the figures that the browser needs; also sent after every change so the statistics stay current.
+     *
+     * @param array{months:array,years:string[],default_year:string,general:array<string,mixed>} $stats
+     * @return array<string, mixed>
+     */
+    public static function stats_payload(array $stats)
+    {
+        return array('months' => $stats['months'], 'years' => $stats['years'], 'general' => $stats['general']);
     }
 
     /**
@@ -228,10 +245,10 @@ class Umysly_Admin_Views
             . '<div class="umysly-general__controls">'
             . '<div class="umysly-general__tabs" role="group" aria-label="Filter úmyslov">';
 
-        $tabs = array('pending' => 'Čakajúce', 'served' => 'Odslúžené', 'all' => 'Všetky');
+        $tabs = array('all' => 'Všetky', 'pending' => 'Čakajúce', 'served' => 'Odslúžené');
         foreach ($tabs as $key => $label) {
             $output .= '<button type="button" class="umysly-general__tab" data-umysly-action="general-filter"'
-                . ' data-filter="' . esc_attr($key) . '" aria-pressed="' . ('pending' === $key ? 'true' : 'false') . '">'
+                . ' data-filter="' . esc_attr($key) . '" aria-pressed="' . ('all' === $key ? 'true' : 'false') . '">'
                 . esc_html($label) . ' <span class="umysly-general__count">' . (int) $counts[$key] . '</span></button>';
         }
 

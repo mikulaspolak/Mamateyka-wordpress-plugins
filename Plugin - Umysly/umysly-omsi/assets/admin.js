@@ -97,18 +97,38 @@
     return { success: false, data: { message: message, fields: {} } };
   }
 
-  function showToast(message, isError) {
+  // An undo is {action, params}: the toast gets a "Vrátiť" button for 10 seconds.
+  function showToast(message, isError, undo) {
     window.clearTimeout(toastTimer);
     toast.textContent = "";
     toast.className = "umysly-admin__toast" + (isError ? " is-error" : "");
     toast.appendChild(el("span", { text: message }));
+
+    if (undo) {
+      var undoButton = el("button", {
+        type: "button",
+        className: "umysly-admin__toast-action",
+        text: "Vrátiť",
+      });
+      undoButton.addEventListener("click", function () {
+        undoButton.disabled = true;
+        request(undo.action, undo.params).then(function (json) {
+          if (json.success) {
+            applyResult(json.data);
+          } else {
+            showToast(json.data.message, true);
+          }
+        });
+      });
+      toast.appendChild(undoButton);
+    }
 
     toast.hidden = false;
     toastTimer = window.setTimeout(
       function () {
         toast.hidden = true;
       },
-      isError ? 9000 : 5000,
+      undo ? 10000 : isError ? 9000 : 5000,
     );
   }
 
@@ -208,6 +228,9 @@
   }
 
   function applyResult(data) {
+    if (data.stats) {
+      updateStats(data.stats);
+    }
     if (data.panel_html) {
       replacePanel(data.month, data.panel_html);
       highlightDay(data.date);
@@ -215,7 +238,7 @@
     if (data.general_html !== undefined) {
       replaceGeneral(data);
     }
-    showToast(data.message, false);
+    showToast(data.message, false, data.undo);
   }
 
   function buildRadioField(spec) {
@@ -1201,37 +1224,11 @@
         label: "Odstrániť omšu",
         mobileLabel: "Odstrániť",
         onClick: function () {
-          openDeleteDialog(day, row);
+          deleteWithUndo("umysly_admin_delete_mass", {
+            mass_id: row.getAttribute("data-mass-id"),
+            rev: row.getAttribute("data-rev"),
+          });
         },
-      },
-    });
-  }
-
-  function openDeleteDialog(day, row) {
-    var details = el("dl", { className: "umysly-admin__summary" });
-    function line(label, value) {
-      if (!value) {
-        return;
-      }
-      details.appendChild(el("dt", { text: label }));
-      details.appendChild(el("dd", { text: value }));
-    }
-    line("Dátum", day.getAttribute("data-date-label"));
-    line("Čas", row.getAttribute("data-time"));
-    line("Úmysel", row.getAttribute("data-intention") || "(bez úmyslu)");
-    line("Milodar", formatDonation(row.getAttribute("data-donation")));
-    line("Poznámka", row.getAttribute("data-note"));
-
-    openDialog({
-      title: "Naozaj odstrániť túto omšu?",
-      subtitle: "Odstránenie nemožno vrátiť späť.",
-      body: details,
-      submitLabel: "Odstrániť omšu",
-      danger: true,
-      action: "umysly_admin_delete_mass",
-      params: {
-        mass_id: row.getAttribute("data-mass-id"),
-        rev: row.getAttribute("data-rev"),
       },
     });
   }
@@ -1412,7 +1409,7 @@
   // Section "Všeobecné úmysly": filter and search run in the browser, every change comes back from the
   // server as the refreshed section.
   var generalSection = root.querySelector('[data-umysly-section="vseobecne"]');
-  var generalFilter = "pending";
+  var generalFilter = "all";
   var generalQuery = "";
   var GENERAL_PAGE = 50;
   var generalLimit = GENERAL_PAGE;
@@ -1594,7 +1591,10 @@
             label: "Odstrániť úmysel",
             mobileLabel: "Odstrániť",
             onClick: function () {
-              openGeneralDeleteDialog(item);
+              deleteWithUndo("umysly_admin_delete_general", {
+                general_id: item.getAttribute("data-general-id"),
+                rev: item.getAttribute("data-rev"),
+              });
             },
           }
         : null,
@@ -1625,18 +1625,20 @@
     return part.length === 3 ? +part[2] + "." + +part[1] + "." + part[0] : "";
   }
 
-  function openGeneralDeleteDialog(item) {
-    openDialog({
-      title: "Naozaj odstrániť tento úmysel?",
-      subtitle: "Odstránenie nemožno vrátiť späť.",
-      body: generalSummary(item, true),
-      submitLabel: "Odstrániť úmysel",
-      danger: true,
-      action: "umysly_admin_delete_general",
-      params: {
-        general_id: item.getAttribute("data-general-id"),
-        rev: item.getAttribute("data-rev"),
-      },
+  // Deleting needs no confirmation: the toast offers "Vrátiť" for a few seconds instead.
+  function deleteWithUndo(action, params) {
+    if (busy) {
+      return;
+    }
+    busy = true;
+    request(action, params).then(function (json) {
+      busy = false;
+      closeDialog();
+      if (json.success) {
+        applyResult(json.data);
+      } else {
+        showToast(json.data.message, true);
+      }
     });
   }
 
@@ -1682,10 +1684,20 @@
     });
   }
 
-  // Section "Štatistiky": placeholder cards, charts and a table built from the figures in data-stats.
+  // Section "Štatistiky": cards, charts and tables built from the figures in data-stats. Every change
+  // of the data sends fresh figures (see applyResult), so the section never shows old numbers.
   var statsRoot = root.querySelector("[data-umysly-stats]");
+  var statsData = statsRoot ? JSON.parse(statsRoot.getAttribute("data-stats")) : null;
   var statsReady = false;
+  var statsRender = null;
   var statsCharts = {};
+
+  function updateStats(data) {
+    statsData = data;
+    if (statsRender) {
+      statsRender();
+    }
+  }
 
   function loadChartLibrary(src) {
     if (window.Chart) {
@@ -1718,13 +1730,12 @@
     }
     statsReady = true;
 
-    var data = JSON.parse(statsRoot.getAttribute("data-stats"));
     var picker = statsRoot.querySelector("[data-umysly-stats-period]");
-    var palette = { dark: "#2c4a64", mid: "#537891", light: "#a9c4d4", gold: "#d9a441" };
+    var palette = { dark: "#2c4a64", mid: "#537891", light: "#a9c4d4", gold: "#d9a441", green: "#4d8f68" };
 
     function selectedMonths() {
       var year = picker.value;
-      return data.months.filter(function (row) {
+      return statsData.months.filter(function (row) {
         return year === "all" || row.month.indexOf(year + "-") === 0;
       });
     }
@@ -1742,36 +1753,70 @@
       }
     }
 
-    function renderFigures(rows) {
-      var masses = sum(rows, "masses");
-      var filled = sum(rows, "filled");
-      setText('[data-stat="masses"]', formatNumber(masses));
-      setText('[data-stat="filled"]', formatNumber(filled));
-      setText(
-        '[data-stat-note="filled"]',
-        masses ? Math.round((filled / masses) * 100) + " % všetkých omší" : "",
-      );
-      setText('[data-stat="donations"]', formatEuro(sum(rows, "donations")));
-      setText('[data-stat="pending"]', formatNumber(data.general.pending));
-      setText(
-        '[data-stat-note="pending"]',
-        "Odslúžených v období: " + formatNumber(sum(rows, "general_served")),
-      );
+    function percent(part, whole) {
+      return whole ? Math.round((part / whole) * 100) : 0;
+    }
 
-      var body = statsRoot.querySelector("[data-umysly-stats-rows]");
+    function days(value) {
+      if (value === null || value === undefined) {
+        return "";
+      }
+      return value === 1 ? "1 deň" : value + (value >= 2 && value <= 4 ? " dni" : " dní");
+    }
+
+    function fillTable(body, rows, cells) {
       body.textContent = "";
       rows.forEach(function (row) {
         var tr = el("tr");
-        [
-          monthLabel(row.month),
-          formatNumber(row.masses),
-          formatNumber(row.filled),
-          formatEuro(row.donations),
-          formatNumber(row.general_served),
-        ].forEach(function (text) {
+        cells(row).forEach(function (text) {
           tr.appendChild(el("td", { text: text }));
         });
         body.appendChild(tr);
+      });
+    }
+
+    function renderFigures(rows) {
+      var masses = sum(rows, "masses");
+      var filled = sum(rows, "filled");
+      var incomplete = rows.filter(function (row) {
+        return !row.complete;
+      });
+      var general = statsData.general;
+      var served = sum(rows, "general_served");
+
+      setText('[data-stat="masses"]', formatNumber(masses));
+      setText('[data-stat-note="masses"]', "v " + rows.length + " mesiacoch");
+      setText('[data-stat="fill"]', masses ? percent(filled, masses) + " %" : "–");
+      setText('[data-stat-note="fill"]', formatNumber(filled) + " z " + formatNumber(masses) + " omší má úmysel");
+      setText('[data-stat="donations"]', formatEuro(sum(rows, "donations")));
+      setText(
+        '[data-stat-note="donations"]',
+        masses ? "priemer " + formatEuro(sum(rows, "donations") / rows.length) + " mesačne" : "",
+      );
+      setText('[data-stat="incomplete"]', formatNumber(incomplete.length));
+      setText('[data-stat-note="incomplete"]', "z " + rows.length + " mesiacov");
+      setText('[data-stat="pending"]', formatNumber(general.pending));
+      setText(
+        '[data-stat-note="pending"]',
+        general.pending ? "čakajú v priemere " + days(general.avg_pending_days) : "nič nečaká",
+      );
+      setText('[data-stat="served"]', formatNumber(served));
+      setText(
+        '[data-stat-note="served"]',
+        general.avg_served_days === null
+          ? ""
+          : "odslúženie trvalo v priemere " + days(general.avg_served_days),
+      );
+
+      fillTable(statsRoot.querySelector("[data-umysly-stats-rows]"), rows, function (row) {
+        return [
+          monthLabel(row.month),
+          formatNumber(row.masses),
+          formatNumber(row.filled),
+          row.masses ? percent(row.filled, row.masses) + " %" : "–",
+          formatEuro(row.donations),
+          formatNumber(row.general_served),
+        ];
       });
 
       var foot = statsRoot.querySelector("[data-umysly-stats-total]");
@@ -1781,15 +1826,54 @@
         "Spolu",
         formatNumber(masses),
         formatNumber(filled),
+        masses ? percent(filled, masses) + " %" : "–",
         formatEuro(sum(rows, "donations")),
-        formatNumber(sum(rows, "general_served")),
+        formatNumber(served),
       ].forEach(function (text) {
         total.appendChild(el("th", { text: text }));
       });
       foot.appendChild(total);
+
+      var top = rows
+        .filter(function (row) {
+          return row.donations > 0;
+        })
+        .sort(function (a, b) {
+          return b.donations - a.donations;
+        })
+        .slice(0, 10);
+      var topBody = statsRoot.querySelector("[data-umysly-stats-top]");
+      fillTable(topBody, top, function (row) {
+        return [String(top.indexOf(row) + 1), monthLabel(row.month), formatEuro(row.donations)];
+      });
+      if (!top.length) {
+        topBody.appendChild(el("tr", {}, [el("td", { text: "Zatiaľ nie sú zadané milodary.", colspan: 3 })]));
+      }
+
+      var list = statsRoot.querySelector("[data-umysly-stats-incomplete]");
+      list.textContent = "";
+      incomplete.forEach(function (row) {
+        var missing = row.masses - row.filled;
+        var link = el("a", {
+          href: "#kalendar",
+          "data-umysly-open-month": row.month,
+          text: monthLabel(row.month),
+        });
+        list.appendChild(
+          el("li", {}, [
+            link,
+            el("span", {
+              text: row.masses ? " – chýba " + missing + " z " + row.masses + " úmyslov" : " – žiadne omše",
+            }),
+          ]),
+        );
+      });
+      if (!incomplete.length) {
+        list.appendChild(el("li", { text: "Všetky mesiace majú zadané úmysly." }));
+      }
     }
 
-    function drawChart(name, type, labels, datasets) {
+    function drawChart(name, type, labels, datasets, yMax, yUnit) {
       var canvas = statsRoot.querySelector('[data-chart="' + name + '"]');
       if (statsCharts[name]) {
         statsCharts[name].destroy();
@@ -1797,6 +1881,10 @@
       var reduce =
         window.matchMedia &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var yScale = { beginAtZero: true, ticks: { precision: 0 } };
+      if (yMax) {
+        yScale.max = yMax;
+      }
       statsCharts[name] = new window.Chart(canvas, {
         type: type,
         data: { labels: labels, datasets: datasets },
@@ -1804,8 +1892,17 @@
           responsive: true,
           maintainAspectRatio: false,
           animation: reduce ? false : undefined,
-          plugins: { legend: { display: datasets.length > 1 } },
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+          plugins: {
+            legend: { display: datasets.length > 1 },
+            tooltip: {
+              callbacks: {
+                label: function (item) {
+                  return item.dataset.label + ": " + formatNumber(item.parsed.y) + (yUnit || "");
+                },
+              },
+            },
+          },
+          scales: { y: yScale },
         },
       });
     }
@@ -1814,31 +1911,54 @@
       var labels = rows.map(function (row) {
         return shortMonth(row.month);
       });
+      function column(key) {
+        return rows.map(function (row) {
+          return row[key];
+        });
+      }
       drawChart("masses", "bar", labels, [
-        {
-          label: "Omše",
-          data: rows.map(function (row) {
-            return row.masses;
-          }),
-          backgroundColor: palette.light,
-        },
-        {
-          label: "S úmyslom",
-          data: rows.map(function (row) {
-            return row.filled;
-          }),
-          backgroundColor: palette.mid,
-        },
+        { label: "Omše", data: column("masses"), backgroundColor: palette.light },
+        { label: "S úmyslom", data: column("filled"), backgroundColor: palette.mid },
       ]);
-      drawChart("donations", "line", labels, [
+      drawChart(
+        "fill",
+        "line",
+        labels,
+        [
+          {
+            label: "Obsadenosť",
+            data: rows.map(function (row) {
+              return percent(row.filled, row.masses);
+            }),
+            borderColor: palette.green,
+            backgroundColor: palette.green,
+            tension: 0.3,
+          },
+        ],
+        100,
+        " %",
+      );
+      drawChart(
+        "donations",
+        "line",
+        labels,
+        [
+          {
+            label: "Milodary (€)",
+            data: column("donations"),
+            borderColor: palette.dark,
+            backgroundColor: palette.gold,
+            tension: 0.3,
+          },
+        ],
+        0,
+        " €",
+      );
+      drawChart("general", "bar", labels, [
         {
-          label: "Milodary (€)",
-          data: rows.map(function (row) {
-            return row.donations;
-          }),
-          borderColor: palette.dark,
+          label: "Odslúžené všeobecné",
+          data: column("general_served"),
           backgroundColor: palette.gold,
-          tension: 0.3,
         },
       ]);
     }
@@ -1851,6 +1971,20 @@
       }
     }
 
+    statsRender = render;
+    statsRoot.addEventListener("click", function (event) {
+      var link = event.target.closest("[data-umysly-open-month]");
+      if (!link) {
+        return;
+      }
+      event.preventDefault();
+      var month = link.getAttribute("data-umysly-open-month");
+      window.location.hash = "#kalendar";
+      var option = widget.querySelector('[data-umysly-intentions-month-option][data-month="' + month + '"]');
+      if (option) {
+        option.click();
+      }
+    });
     picker.addEventListener("change", render);
     render();
     loadChartLibrary(statsRoot.getAttribute("data-chart-src")).then(

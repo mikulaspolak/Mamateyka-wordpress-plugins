@@ -245,20 +245,26 @@ $stats_days = array(
     '2027-01-02' => day('2027-01-02', '', '', array()),
 );
 $stats_general = array(
-    array('served_date' => null),
-    array('served_date' => '2027-02-10'),
-    array('served_date' => '2027-01-05'),
+    array('received_date' => '2027-01-05', 'donation' => null, 'served_date' => null),
+    array('received_date' => '2027-01-01', 'donation' => '20.00', 'served_date' => '2027-02-10'),
+    array('received_date' => '2027-01-01', 'donation' => '5.00', 'served_date' => '2027-01-05'),
 );
 $stats = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15');
 same(array('2026-12', '2027-01', '2027-02'), array_column($stats['months'], 'month'), 'stats months include general-only months');
 same(array(2, 1, 0), array_column($stats['months'], 'masses'), 'stats count masses per month');
 same(array(1, 1, 0), array_column($stats['months'], 'filled'), 'stats count filled intentions');
+same(array(false, true, false), array_column($stats['months'], 'complete'), 'stats mark months with a missing intention');
 same(array(10.0, 5.5, 0.0), array_column($stats['months'], 'donations'), 'stats sum donations');
 same(array(0, 1, 1), array_column($stats['months'], 'general_served'), 'stats count served general intentions');
-same(array('pending' => 1, 'served' => 2, 'all' => 3), $stats['general'], 'stats general totals');
+same(array(0.0, 5.0, 20.0), array_column($stats['months'], 'general_donations'), 'stats sum donations of served general intentions');
+same(
+    array('pending' => 1, 'served' => 2, 'all' => 3, 'avg_pending_days' => 10, 'avg_served_days' => 22),
+    $stats['general'],
+    'stats general totals and average waiting time'
+);
 same(array('2026', '2027'), $stats['years'], 'stats years');
-same('2027', $stats['default_year'], 'stats default year is the current one');
-same('2027', Umysly_Stats::build($stats_days, array(), '2030-01-01')['default_year'], 'stats default year falls back to the newest');
+same('all', $stats['default_year'], 'stats show all years first');
+same(null, Umysly_Stats::build($stats_days, array(), '2027-01-15')['general']['avg_pending_days'], 'stats have no average without intentions');
 
 // --- Schedule --------------------------------------------------------------
 $year = array(
