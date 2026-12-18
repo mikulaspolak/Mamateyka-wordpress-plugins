@@ -66,7 +66,10 @@ class Umysly_Admin_Frontend
         $app = Umysly_Admin_Views::app(array(
             'kalendar' => Umysly_Admin_Views::header('Kalendár omší') . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today)),
             'vseobecne' => self::general_html(),
-            'statistiky' => Umysly_Admin_Views::placeholder('Štatistiky', 'Táto sekcia sa pripravuje.'),
+            'statistiky' => Umysly_Admin_Views::stats_section(
+                Umysly_Stats::build($all_days, Umysly_General::all(), $today),
+                UMYSLY_PLUGIN_URL . 'assets/vendor/chart.umd.js?ver=4.4.7'
+            ),
             'tlac' => Umysly_Admin_Views::print_section($print),
         ), self::badges());
 

@@ -215,6 +215,125 @@ html.umysly-app-open body {
   color: #536270;
 }
 
+/* Statistics */
+.umysly-stats__toolbar {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0 0 1rem;
+  color: #36576c;
+  font-weight: 600;
+}
+
+.umysly-stats__toolbar select {
+  min-height: 40px;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid #b8d3df;
+  border-radius: 20px;
+  background: #fff;
+  color: #1d2630;
+  font: inherit;
+}
+
+.umysly-stats__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.umysly-stats__card,
+.umysly-stats__panel {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid #d6e0e6;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.umysly-stats__tag {
+  justify-self: end;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: #fff4e2;
+  color: #754000;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.umysly-stats__label {
+  color: #536270;
+  font-size: 0.88rem;
+}
+
+.umysly-stats__value {
+  color: #123653;
+  font-size: 1.9rem;
+  line-height: 1.2;
+}
+
+.umysly-stats__note {
+  min-height: 1.2em;
+  color: #536270;
+  font-size: 0.82rem;
+}
+
+.umysly-stats__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.umysly-stats__panel h3 {
+  margin: 0 0 0.5rem;
+  color: #123653;
+  font-size: 1.05rem;
+}
+
+.umysly-stats__canvas {
+  position: relative;
+  height: 16rem;
+}
+
+.umysly-stats__table-wrap {
+  overflow-x: auto;
+}
+
+.umysly-stats__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.umysly-stats__table th,
+.umysly-stats__table td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid #e3ebf0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.umysly-stats__table th:first-child,
+.umysly-stats__table td:first-child {
+  text-align: left;
+}
+
+.umysly-stats__table thead th {
+  color: #36576c;
+  font-size: 0.8rem;
+}
+
+.umysly-stats__table tfoot th {
+  border-top: 2px solid #b8d3df;
+  border-bottom: 0;
+  color: #123653;
+}
+
 .umysly-app__actions {
   display: flex;
   gap: 0.6rem;

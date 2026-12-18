@@ -90,6 +90,64 @@ class Umysly_Admin_Views
     }
 
     /**
+     * Statistics: placeholders built on real figures. The page draws the charts and the table in the browser.
+     *
+     * @param array{months:array,years:string[],default_year:string,general:array{pending:int,served:int,all:int}} $stats
+     * @param string $chart_src URL of the bundled Chart.js, loaded only when the section is opened.
+     * @return string
+     */
+    public static function stats_section(array $stats, $chart_src)
+    {
+        $output = self::header('Štatistiky', 'Zástupný náhľad: ukážka údajov a grafov, ktoré sa neskôr upravia.')
+            . '<div class="umysly-stats" data-umysly-stats data-chart-src="' . esc_url($chart_src) . '"'
+            . ' data-stats="' . esc_attr((string) wp_json_encode(array(
+                'months' => $stats['months'],
+                'default_year' => $stats['default_year'],
+                'general' => $stats['general'],
+            ))) . '">'
+            . '<div class="umysly-stats__toolbar"><label for="umysly-stats-period">Obdobie</label>'
+            . '<select id="umysly-stats-period" data-umysly-stats-period>';
+
+        foreach ($stats['years'] as $year) {
+            $output .= '<option value="' . esc_attr($year) . '"' . selected($year, $stats['default_year'], false) . '>' . esc_html($year) . '</option>';
+        }
+        $output .= '<option value="all">Všetky roky</option></select></div>';
+
+        $cards = array(
+            'masses' => 'Omše',
+            'filled' => 'Omše s úmyslom',
+            'donations' => 'Milodary',
+            'pending' => 'Čakajúce všeobecné úmysly',
+        );
+        $output .= '<div class="umysly-stats__cards">';
+        foreach ($cards as $key => $label) {
+            $output .= '<div class="umysly-stats__card"><span class="umysly-stats__tag">Zástupný náhľad</span>'
+                . '<span class="umysly-stats__label">' . esc_html($label) . '</span>'
+                . '<strong class="umysly-stats__value" data-stat="' . esc_attr($key) . '">–</strong>'
+                . '<span class="umysly-stats__note" data-stat-note="' . esc_attr($key) . '"></span></div>';
+        }
+        $output .= '</div><div class="umysly-stats__charts">';
+
+        $charts = array(
+            'masses' => 'Omše a úmysly po mesiacoch',
+            'donations' => 'Milodary po mesiacoch (€)',
+        );
+        foreach ($charts as $key => $label) {
+            $output .= '<section class="umysly-stats__panel"><span class="umysly-stats__tag">Zástupný náhľad</span>'
+                . '<h3>' . esc_html($label) . '</h3>'
+                . '<div class="umysly-stats__canvas"><canvas data-chart="' . esc_attr($key) . '" role="img" aria-label="' . esc_attr($label) . '"></canvas></div>'
+                . '</section>';
+        }
+
+        return $output . '</div>'
+            . '<section class="umysly-stats__panel"><span class="umysly-stats__tag">Zástupný náhľad</span><h3>Prehľad po mesiacoch</h3>'
+            . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table"><thead><tr>'
+            . '<th scope="col">Mesiac</th><th scope="col">Omše</th><th scope="col">S úmyslom</th><th scope="col">Milodary</th><th scope="col">Odslúžené všeobecné</th>'
+            . '</tr></thead><tbody data-umysly-stats-rows></tbody><tfoot data-umysly-stats-total></tfoot></table></div></section>'
+            . '</div>';
+    }
+
+    /**
      * The monthly PDF: the settings that used to open from the print button of the calendar.
      *
      * @param array{months:string[],default:string} $print
@@ -115,16 +173,6 @@ class Umysly_Admin_Views
             . '<div class="umysly-app__actions">'
             . '<button type="submit" class="umysly-admin__button is-primary">Stiahnuť PDF</button>'
             . '</div></form>';
-    }
-
-    /**
-     * @param string $title
-     * @param string $text
-     * @return string
-     */
-    public static function placeholder($title, $text)
-    {
-        return self::header($title) . '<p class="umysly-app__card umysly-app__empty">' . esc_html($text) . '</p>';
     }
 
     /**

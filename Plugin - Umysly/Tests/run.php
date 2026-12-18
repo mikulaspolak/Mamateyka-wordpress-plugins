@@ -17,6 +17,7 @@ require $includes . 'class-umysly-validator.php';
 require $includes . 'class-umysly-schedule.php';
 require $includes . 'class-umysly-csv.php';
 require $includes . 'class-umysly-general-csv.php';
+require $includes . 'class-umysly-stats.php';
 require $includes . 'class-umysly-import.php';
 
 $GLOBALS['passed'] = 0;
@@ -236,6 +237,28 @@ $parsed = Umysly_General_Csv::parse("poznamka\r\nx\r\n", '2026-12-18');
 check($parsed['error_count'] > 0, 'general import needs the umysel column');
 $parsed = Umysly_General_Csv::parse('', '2026-12-18');
 check($parsed['error_count'] > 0, 'general import refuses an empty file');
+
+// --- Statistics -------------------------------------------------------------
+$stats_days = array(
+    '2026-12-31' => day('2026-12-31', '', '', array(mass('17:30', 'A', '10.00'), mass('19:00', ''))),
+    '2027-01-01' => day('2027-01-01', '', '', array(mass('12:00', 'B', '5.50'))),
+    '2027-01-02' => day('2027-01-02', '', '', array()),
+);
+$stats_general = array(
+    array('served_date' => null),
+    array('served_date' => '2027-02-10'),
+    array('served_date' => '2027-01-05'),
+);
+$stats = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15');
+same(array('2026-12', '2027-01', '2027-02'), array_column($stats['months'], 'month'), 'stats months include general-only months');
+same(array(2, 1, 0), array_column($stats['months'], 'masses'), 'stats count masses per month');
+same(array(1, 1, 0), array_column($stats['months'], 'filled'), 'stats count filled intentions');
+same(array(10.0, 5.5, 0.0), array_column($stats['months'], 'donations'), 'stats sum donations');
+same(array(0, 1, 1), array_column($stats['months'], 'general_served'), 'stats count served general intentions');
+same(array('pending' => 1, 'served' => 2, 'all' => 3), $stats['general'], 'stats general totals');
+same(array('2026', '2027'), $stats['years'], 'stats years');
+same('2027', $stats['default_year'], 'stats default year is the current one');
+same('2027', Umysly_Stats::build($stats_days, array(), '2030-01-01')['default_year'], 'stats default year falls back to the newest');
 
 // --- Schedule --------------------------------------------------------------
 $year = array(

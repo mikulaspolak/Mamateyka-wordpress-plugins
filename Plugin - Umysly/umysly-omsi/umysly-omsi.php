@@ -42,7 +42,7 @@ define('UMYSLY_CRON_HOOK', 'umysly_daily_maintenance');
 
 foreach (
     array(
-        'validator', 'schedule', 'csv', 'general-csv', 'import', 'settings', 'db', 'snapshots',
+        'validator', 'schedule', 'csv', 'general-csv', 'import', 'settings', 'db', 'snapshots', 'stats',
         'cache', 'renderer', 'public', 'pdf', 'print', 'general', 'admin-views', 'admin-frontend',
     ) as $umysly_part
 ) {

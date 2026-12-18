@@ -1592,6 +1592,195 @@
     });
   }
 
+  // Section "Štatistiky": placeholder cards, charts and a table built from the figures in data-stats.
+  var statsRoot = root.querySelector("[data-umysly-stats]");
+  var statsReady = false;
+  var statsCharts = {};
+
+  function loadChartLibrary(src) {
+    if (window.Chart) {
+      return Promise.resolve();
+    }
+    return new Promise(function (resolve, reject) {
+      var script = el("script", { src: src });
+      script.addEventListener("load", resolve);
+      script.addEventListener("error", reject);
+      document.head.appendChild(script);
+    });
+  }
+
+  function formatNumber(value) {
+    return Number(value).toLocaleString("sk-SK", { maximumFractionDigits: 2 });
+  }
+
+  function formatEuro(value) {
+    return formatNumber(value) + " €";
+  }
+
+  function shortMonth(month) {
+    var part = month.split("-");
+    return MONTH_NAMES[+part[1] - 1].slice(0, 3) + " " + part[0].slice(2);
+  }
+
+  function initStats() {
+    if (!statsRoot || statsReady) {
+      return;
+    }
+    statsReady = true;
+
+    var data = JSON.parse(statsRoot.getAttribute("data-stats"));
+    var picker = statsRoot.querySelector("[data-umysly-stats-period]");
+    var palette = { dark: "#2c4a64", mid: "#537891", light: "#a9c4d4", gold: "#d9a441" };
+
+    function selectedMonths() {
+      var year = picker.value;
+      return data.months.filter(function (row) {
+        return year === "all" || row.month.indexOf(year + "-") === 0;
+      });
+    }
+
+    function sum(rows, key) {
+      return rows.reduce(function (total, row) {
+        return total + row[key];
+      }, 0);
+    }
+
+    function setText(selector, text) {
+      var node = statsRoot.querySelector(selector);
+      if (node) {
+        node.textContent = text;
+      }
+    }
+
+    function renderFigures(rows) {
+      var masses = sum(rows, "masses");
+      var filled = sum(rows, "filled");
+      setText('[data-stat="masses"]', formatNumber(masses));
+      setText('[data-stat="filled"]', formatNumber(filled));
+      setText(
+        '[data-stat-note="filled"]',
+        masses ? Math.round((filled / masses) * 100) + " % všetkých omší" : "",
+      );
+      setText('[data-stat="donations"]', formatEuro(sum(rows, "donations")));
+      setText('[data-stat="pending"]', formatNumber(data.general.pending));
+      setText(
+        '[data-stat-note="pending"]',
+        "Odslúžených v období: " + formatNumber(sum(rows, "general_served")),
+      );
+
+      var body = statsRoot.querySelector("[data-umysly-stats-rows]");
+      body.textContent = "";
+      rows.forEach(function (row) {
+        var tr = el("tr");
+        [
+          monthLabel(row.month),
+          formatNumber(row.masses),
+          formatNumber(row.filled),
+          formatEuro(row.donations),
+          formatNumber(row.general_served),
+        ].forEach(function (text) {
+          tr.appendChild(el("td", { text: text }));
+        });
+        body.appendChild(tr);
+      });
+
+      var foot = statsRoot.querySelector("[data-umysly-stats-total]");
+      foot.textContent = "";
+      var total = el("tr");
+      [
+        "Spolu",
+        formatNumber(masses),
+        formatNumber(filled),
+        formatEuro(sum(rows, "donations")),
+        formatNumber(sum(rows, "general_served")),
+      ].forEach(function (text) {
+        total.appendChild(el("th", { text: text }));
+      });
+      foot.appendChild(total);
+    }
+
+    function drawChart(name, type, labels, datasets) {
+      var canvas = statsRoot.querySelector('[data-chart="' + name + '"]');
+      if (statsCharts[name]) {
+        statsCharts[name].destroy();
+      }
+      var reduce =
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      statsCharts[name] = new window.Chart(canvas, {
+        type: type,
+        data: { labels: labels, datasets: datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: reduce ? false : undefined,
+          plugins: { legend: { display: datasets.length > 1 } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        },
+      });
+    }
+
+    function renderCharts(rows) {
+      var labels = rows.map(function (row) {
+        return shortMonth(row.month);
+      });
+      drawChart("masses", "bar", labels, [
+        {
+          label: "Omše",
+          data: rows.map(function (row) {
+            return row.masses;
+          }),
+          backgroundColor: palette.light,
+        },
+        {
+          label: "S úmyslom",
+          data: rows.map(function (row) {
+            return row.filled;
+          }),
+          backgroundColor: palette.mid,
+        },
+      ]);
+      drawChart("donations", "line", labels, [
+        {
+          label: "Milodary (€)",
+          data: rows.map(function (row) {
+            return row.donations;
+          }),
+          borderColor: palette.dark,
+          backgroundColor: palette.gold,
+          tension: 0.3,
+        },
+      ]);
+    }
+
+    function render() {
+      var rows = selectedMonths();
+      renderFigures(rows);
+      if (window.Chart) {
+        renderCharts(rows);
+      }
+    }
+
+    picker.addEventListener("change", render);
+    render();
+    loadChartLibrary(statsRoot.getAttribute("data-chart-src")).then(
+      render,
+      function () {
+        statsRoot
+          .querySelectorAll(".umysly-stats__canvas")
+          .forEach(function (box) {
+            box.textContent = "Grafy sa nepodarilo načítať.";
+          });
+      },
+    );
+  }
+
+  root.addEventListener("umysly:section", function (event) {
+    if (event.detail.section === "statistiky") {
+      initStats();
+    }
+  });
+
   // Sections of the console. The URL hash (#kalendar, #vseobecne, ...) selects one, so the browser's
   // back button, bookmarks and shared links work without reloading the page.
   var app = root.querySelector("[data-umysly-app]");
@@ -1646,7 +1835,10 @@
       });
 
       app.dispatchEvent(
-        new CustomEvent("umysly:section", { detail: { section: key } }),
+        new CustomEvent("umysly:section", {
+          bubbles: true,
+          detail: { section: key },
+        }),
       );
 
       if (moveFocus) {

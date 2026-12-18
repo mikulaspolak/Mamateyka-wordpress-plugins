@@ -38,6 +38,8 @@ $requiredEntries = @(
     'includes/class-umysly-print.php',
     'includes/class-umysly-general.php',
     'includes/class-umysly-general-csv.php',
+    'includes/class-umysly-stats.php',
+    'assets/vendor/chart.umd.js',
     'includes/class-umysly-admin-views.php',
     'includes/class-umysly-admin-frontend.php'
 )
