@@ -939,7 +939,13 @@ if (!function_exists('rozpis_omsi_shortcode')) {
   const MASS_LABELS = [
     { day: 3, hour: 19, minute: 0, label: "mládežka" }, // streda 19:00
     { day: 5, hour: 17, minute: 30, label: "detská" }, // piatok 17:30
-    { day: 5, hour: 9, minute: 30, label: "kočíková" }, // piatok 9:30
+    {
+      day: 5,
+      hour: 9,
+      minute: 30,
+      label: "kočíková",
+      firstInMonth: true,
+    }, // prvý piatok 9:30
     { day: 0, hour: 9, minute: 30, label: "mládežka" }, // nedeľa 9:30
     { day: 0, hour: 11, minute: 0, label: "detská" }, // nedeľa 11:00
   ];
@@ -1177,7 +1183,8 @@ if (!function_exists('rozpis_omsi_shortcode')) {
       (m) =>
         m.day === parts.weekday &&
         Math.abs(totalMin - (m.hour * 60 + m.minute)) <=
-          MASS_LABEL_TOLERANCE_MIN,
+          MASS_LABEL_TOLERANCE_MIN &&
+        (!m.firstInMonth || parts.day <= 7),
     );
     return match ? match.label : "";
   }
