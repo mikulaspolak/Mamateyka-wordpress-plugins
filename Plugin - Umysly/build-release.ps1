@@ -27,6 +27,8 @@ $requiredEntries = @(
     'assets/public.js',
     'assets/admin.css',
     'assets/admin.js',
+    'assets/stats.css',
+    'assets/stats.js',
     'assets/gate.css',
     'fonts/NotoSans-Regular.ttf',
     'fonts/NotoSans-Bold.ttf',

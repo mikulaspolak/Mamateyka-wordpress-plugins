@@ -241,31 +241,99 @@ check($parsed['error_count'] > 0, 'general import refuses an empty file');
 // --- Statistics -------------------------------------------------------------
 $stats_days = array(
     '2026-12-31' => day('2026-12-31', '', '', array(mass('17:30', 'A', '10.00'), mass('19:00', ''))),
-    '2027-01-01' => day('2027-01-01', '', '', array(mass('12:00', 'B', '5.50'))),
-    '2027-01-02' => day('2027-01-02', '', '', array()),
+    '2027-01-01' => day('2027-01-01', 'slávnosť', 'Nový rok', array(mass('12:00', 'B', '5.50'), mass('18:00', 'C', null))),
+    '2027-01-02' => day('2027-01-02', '', '', array(mass('08:00', 'D', '0.00'))),
+    '2027-01-15' => day('2027-01-15', '', '', array(mass('10:00', 'E', '20.00'), mass('18:00', 'F', '7.00'))),
+    '2027-01-20' => day('2027-01-20', '', '', array(mass('18:00', 'G', '1.00'))),
 );
 $stats_general = array(
     array('received_date' => '2027-01-05', 'donation' => null, 'served_date' => null),
-    array('received_date' => '2027-01-01', 'donation' => '20.00', 'served_date' => '2027-02-10'),
+    array('received_date' => '2027-01-01', 'donation' => '20.00', 'served_date' => '2027-01-10'),
     array('received_date' => '2027-01-01', 'donation' => '5.00', 'served_date' => '2027-01-05'),
+    array('received_date' => '2027-01-02', 'donation' => '9.00', 'served_date' => '2027-02-01'),
 );
-$stats = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15');
-same(array('2026-12', '2027-01', '2027-02'), array_column($stats['months'], 'month'), 'stats months include general-only months');
-same(array(2, 1, 0), array_column($stats['months'], 'masses'), 'stats count masses per month');
-same(array(1, 1, 0), array_column($stats['months'], 'filled'), 'stats count filled intentions');
-same(array(10.0, 5.5, 0.0), array_column($stats['months'], 'donations'), 'stats sum donations');
-same(array(0, 1, 1), array_column($stats['months'], 'general_served'), 'stats count served general intentions');
-same(array(0, 4, 40), array_column($stats['months'], 'general_wait_days'), 'stats sum waiting days of served general intentions per month');
-same(array(1, 1, 0), array_column($stats['months'], 'donated'), 'stats count Masses with a non-zero donation');
-same(array(0.0, 5.0, 20.0), array_column($stats['months'], 'general_donations'), 'stats sum donations of served general intentions');
+$stats = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15 12:00');
+same(array('2026-12', '2027-01'), array_column($stats['period']['months'], 'month'), 'stats list months up to today only');
+same(array(1, 4), array_column($stats['period']['months'], 'masses'), 'stats count celebrated Masses with an intention');
+same(array(1, 3), array_column($stats['period']['months'], 'known'), 'stats count known donations');
+same(array(10.0, 25.5), array_column($stats['period']['months'], 'donations'), 'stats sum known donations');
+same(array(0, 2), array_column($stats['period']['months'], 'g_served'), 'stats count served general intentions');
+same(array(0, 4), array_column($stats['period']['months'], 'g_received'), 'stats count received general intentions up to today');
+same(array(0, 2), array_column($stats['period']['months'], 'g_waiting'), 'stats count general intentions waiting at the end of the month');
+same(array(true, true), array_column($stats['period']['months'], 'partial'), 'stats mark unfinished months');
+same(array(2, 2), array($stats['quality']['future_masses'], $stats['quality']['waiting']), 'stats leave later Masses and a future served date out of the history');
+same(1, $stats['quality']['empty_past'], 'stats report past Masses without an intention');
 same(
-    array('pending' => 1, 'served' => 2, 'all' => 3, 'avg_pending_days' => 10),
-    $stats['general'],
-    'stats general totals and average waiting time of pending intentions'
+    array('total' => 7, 'calendar' => 5, 'general' => 2, 'received_general' => 4),
+    $stats['period']['cards']['intentions'],
+    'stats card of completed intentions'
 );
-same(array('2026', '2027'), $stats['years'], 'stats years');
-same('all', $stats['default_year'], 'stats show all years first');
-same(null, Umysly_Stats::build($stats_days, array(), '2027-01-15')['general']['avg_pending_days'], 'stats have no average without intentions');
+same(array('total' => 60.5, 'calendar' => 35.5, 'general' => 25.0), $stats['period']['cards']['donations'], 'stats card of donation totals');
+same(
+    array('total' => 10.08, 'calendar' => 8.88, 'general' => 12.5, 'known' => 6),
+    $stats['period']['cards']['average'],
+    'stats average uses known donations only'
+);
+same(array('calendar' => 1, 'general' => 0, 'total' => 1, 'zero' => 1), $stats['period']['cards']['unknown'], 'stats keep unknown and explicit zero donations apart');
+
+$jan = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15 12:00', '2027-01-01', '2027-03-01');
+same(array('2027-01'), array_column($jan['period']['months'], 'month'), 'stats period limits the months');
+same('2027-01-15', $jan['meta']['to'], 'stats period never reaches into the future');
+same(4, $jan['period']['cards']['intentions']['calendar'], 'stats period limits the counted Masses');
+same(10.0, $stats['history']['months'][0]['donations'], 'stats history ignores the period');
+$bad = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15 12:00', 'abc', '2027-02-31');
+same(array('2026-12-31', '2027-01-15'), array($bad['meta']['from'], $bad['meta']['to']), 'stats fall back to the full range for invalid dates');
+$swapped = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15 12:00', '2027-01-10', '2027-01-02');
+same('2027-01-02', $swapped['meta']['from'], 'stats never start after the end of the period');
+$before = Umysly_Stats::build($stats_days, $stats_general, '2027-01-15 12:00', '2020-01-01', '2020-02-10');
+same(array('2020-01-01', '2020-02-10'), array($before['meta']['from'], $before['meta']['to']), 'stats keep a range that lies before the first record');
+same(array(0, 0), array($before['period']['cards']['intentions']['total'], count(array_filter(array_column($before['period']['months'], 'masses')))), 'stats find nothing before the first record');
+
+$weekday = array_column($stats['period']['compare']['weekday'], null, 'key');
+same(array(3, 2), array($weekday['5']['masses'], $weekday['5']['days']), 'stats compare weekdays (Friday)');
+same(array(1, 1), array($weekday['4']['masses'], $weekday['6']['masses']), 'stats compare weekdays (Thursday, Saturday)');
+same(array(1, 1), array($weekday['2']['g_served'], $weekday['7']['g_served']), 'stats put general intentions on the weekday of the served date');
+$level = array_column($stats['period']['compare']['level'], null, 'key');
+same(array(2, 5.5, 1), array($level['slávnosť']['masses'], $level['slávnosť']['donations'], $level['slávnosť']['known']), 'stats compare celebration levels');
+same(array('Nový rok'), array_column($stats['period']['compare']['feast'], 'label'), 'stats compare feasts by name');
+$seasons = array_column($stats['period']['compare']['season'], null, 'key');
+same(array(4, 1), array($seasons['christmas']['masses'], $seasons['ordinary']['masses']), 'stats compare seasons');
+
+$ranges = array_column($stats['period']['donations']['ranges'], null, 'label');
+same(array(1, 0), array($ranges['0 €']['calendar'], $ranges['0 €']['general']), 'stats histogram keeps a zero donation apart');
+same(array(0, 1), array($ranges['do 5 €']['calendar'], $ranges['do 5 €']['general']), 'stats histogram upper bound is inclusive');
+same(array(2, 0), array($ranges['5–10 €']['calendar'], $ranges['5–10 €']['general']), 'stats histogram 5-10');
+same(array(1, 1), array($ranges['15–20 €']['calendar'], $ranges['15–20 €']['general']), 'stats histogram 15-20');
+same(array(7.75, 20.0, 2, 6, 1, 1), array(
+    $stats['period']['donations']['median'], $stats['period']['donations']['mode'], $stats['period']['donations']['mode_count'],
+    $stats['period']['donations']['known'], $stats['period']['donations']['unknown'], $stats['period']['donations']['zero'],
+), 'stats median, most common amount and unknown counts');
+same(
+    array(3, 1, 1),
+    array($stats['period']['heatmap'][4][0]['masses'], $stats['period']['heatmap'][5][0]['masses'], $stats['period']['heatmap'][3][11]['masses']),
+    'stats heatmap puts Masses on weekday and month'
+);
+
+$waiting = $stats['period']['waiting'];
+same(array(1, 1, 0, 0), array_column($waiting['ranges'], 'count'), 'stats waiting ranges');
+same(array(2, 7, 7, 9), array($waiting['served'], $waiting['average'], $waiting['median'], $waiting['max']), 'stats waiting time of served intentions in whole days');
+same(array(2, 12, 13), array($waiting['now']['count'], $waiting['now']['average'], $waiting['now']['oldest']), 'stats waiting now counts a future served date as waiting');
+
+same(array('2026', '2027'), array_column($stats['history']['years'], 'year'), 'stats history lists years');
+same(array(1, 6), array_column($stats['history']['years'], 'intentions'), 'stats year table counts intentions');
+same(array(false, true), array_column($stats['history']['years'], 'current'), 'stats mark the running year');
+same(array('label' => '2026-12', 'value' => 10.0), $stats['history']['records']['month_donations'], 'stats records ignore the running month');
+same(array('label' => '2026', 'value' => 1), $stats['history']['records']['year_intentions'], 'stats records ignore the running year');
+
+$empty = Umysly_Stats::build(array(), array(), '2027-01-15 12:00');
+same(array('2027-01'), array_column($empty['period']['months'], 'month'), 'stats work without data');
+same(null, $empty['period']['cards']['average']['total'], 'stats have no average without donations');
+same(null, $empty['period']['donations']['median'], 'stats have no median without donations');
+
+same(array('ordinary', 'advent', 'advent', 'christmas'), array_map(array('Umysly_Stats', 'season'), array('2026-11-28', '2026-11-29', '2026-12-24', '2026-12-25')), 'season Advent and Christmas start');
+same(array('christmas', 'ordinary'), array_map(array('Umysly_Stats', 'season'), array('2027-01-10', '2027-01-11')), 'season Christmas ends with the Baptism of the Lord');
+same(array('ordinary', 'lent', 'lent', 'easter', 'easter', 'ordinary'), array_map(array('Umysly_Stats', 'season'), array('2027-02-09', '2027-02-10', '2027-03-27', '2027-03-28', '2027-05-16', '2027-05-17')), 'season Lent, Easter and Pentecost (2027)');
+same(array('lent', 'easter'), array_map(array('Umysly_Stats', 'season'), array('2026-04-04', '2026-04-05')), 'season Easter 2026');
 
 // --- Schedule --------------------------------------------------------------
 $year = array(

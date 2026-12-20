@@ -11,8 +11,11 @@ for the Mamateyka website.
   password protected console `[umysly-svatych-omsi-admin]` with a side
   navigation (bottom bar on mobile): *Kalendár omší* (editing of months),
   *Všeobecné úmysly* (intentions without a date: waiting / served, who and
-  when, search, "load more"), *Štatistiky* (placeholder cards and Chart.js
-  charts) and *Tlač* (printable A4 PDF of a chosen month, and an archive PDF
+  when, search, "load more"), *Štatistiky* (period selector, completed
+  intentions, donations and averages, monthly charts, weekday / season /
+  celebration / feast comparison, general-intention waiting times and a
+  whole-history section; unknown donations are never counted as 0) and *Tlač*
+  (printable A4 PDF of a chosen month, and an archive PDF
   of the general intentions celebrated in a month, with totals). CSV import /
   export (calendar and general intentions separately) and snapshots that also
   back up the general intentions (restore: calendar only, general only, or both).
@@ -42,7 +45,9 @@ project root, and generated release ZIPs are stored in `Releases/`.
 The Books project also contains `Build Scripts/` for the catalogue-enrichment
 tool and `Databases/` for its JSON files. The Umysly project keeps its initial
 data in `Databases/db2027.csv`, the Excel converter in `Build Scripts/` and
-plain PHP tests in `Tests/` (`php Tests/run.php`). Standalone website
+plain PHP tests in `Tests/` (`php Tests/run.php`). `Preview/start-preview.ps1`
+opens the statistics section locally with generated dummy data (needs PHP on
+the PATH). Standalone website
 integrations are kept in their own `Script - ...` project folders.
 
 ## Building plugin releases

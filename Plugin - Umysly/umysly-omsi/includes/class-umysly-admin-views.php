@@ -88,74 +88,161 @@ class Umysly_Admin_Views
     }
 
     /**
-     * Statistics. The figures come from the server as JSON; the page draws the cards, charts and tables in the browser.
+     * Statistics. The server sends the figures as JSON (Umysly_Stats::build()); this markup is the frame that
+     * assets/stats.js fills with cards, charts and tables, and refills whenever the period changes.
      *
-     * @param array{months:array,years:string[],default_year:string,general:array<string,mixed>} $stats
+     * @param array<string, mixed> $stats Figures of the first period shown.
      * @param string $chart_src URL of the bundled Chart.js, loaded only when the section is opened.
      * @return string
      */
     public static function stats_section(array $stats, $chart_src)
     {
-        $output = self::header('Štatistiky', 'Prehľad omší, úmyslov a milodarov za vybrané obdobie.')
-            . '<div class="umysly-stats" data-umysly-stats data-chart-src="' . esc_url($chart_src) . '"'
-            . ' data-stats="' . esc_attr((string) wp_json_encode(self::stats_payload($stats))) . '">'
-            . '<div class="umysly-stats__toolbar"><label for="umysly-stats-period">Obdobie</label>'
-            . '<select id="umysly-stats-period" data-umysly-stats-period>'
-            . '<option value="all"' . selected('all', $stats['default_year'], false) . '>Všetky roky</option>';
-
-        foreach (array_reverse($stats['years']) as $year) {
-            $output .= '<option value="' . esc_attr($year) . '"' . selected($year, $stats['default_year'], false) . '>' . esc_html($year) . '</option>';
+        $segments = array('365' => 'Posledných 365 dní', 'year' => 'Konkrétny rok', 'all' => 'Všetky roky', 'custom' => 'Vlastný rozsah');
+        $toolbar = '<div class="umysly-stats__toolbar" role="group" aria-label="Obdobie štatistík"><div class="umysly-stats__segments">';
+        foreach ($segments as $key => $label) {
+            $toolbar .= '<button type="button" class="umysly-stats__segment" data-stats-period="' . esc_attr($key) . '"'
+                . ' aria-pressed="' . ('365' === $key ? 'true' : 'false') . '">' . esc_html($label) . '</button>';
         }
-        $output .= '</select></div>';
+        $toolbar .= '</div>'
+            . '<label class="umysly-stats__field" data-stats-year-field hidden><span>Rok</span><select data-stats-year></select></label>'
+            . '<div class="umysly-stats__field-row" data-stats-custom hidden>'
+            . '<label class="umysly-stats__field"><span>Od</span><input type="date" data-stats-from></label>'
+            . '<label class="umysly-stats__field"><span>Do</span><input type="date" data-stats-to></label></div>'
+            . '<p class="umysly-stats__range" data-stats-range aria-live="polite"></p></div>'
+            . '<p class="umysly-stats__error" data-stats-error role="alert" hidden></p>';
 
         $cards = array(
-            'masses' => 'Omše',
-            'fill' => 'Obsadenosť úmyslov',
-            'avgdonation' => 'Priemerný milodar za omšu',
-            'pending' => 'Čakajúce všeobecné úmysly',
-            'served' => 'Odslúžené všeobecné úmysly',
-            'wait' => 'Priemerná doba čakania',
+            'intentions' => array('Odslúžené úmysly', 'is-blue', 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', 'Kalendárne omše', 'Všeobecné úmysly'),
+            'donations' => array('Súčet milodarov', 'is-gold', 'M12 3v18M16.5 7.5C15.5 6.3 14 5.8 12 5.8c-2.5 0-4 1.1-4 2.9s1.5 2.5 4 3.1 4 1.3 4 3.2-1.5 3-4 3c-2 0-3.6-.6-4.7-1.9', 'Kalendárne omše', 'Všeobecné úmysly'),
+            'average' => array('Priemerný milodar', 'is-green', 'M4 19V5M4 19h16M7 14l3-3 3 2 5-6', 'Kalendárne omše', 'Všeobecné úmysly'),
         );
-        $output .= '<div class="umysly-stats__cards">';
-        foreach ($cards as $key => $label) {
-            $output .= '<div class="umysly-stats__card">'
-                . '<span class="umysly-stats__label">' . esc_html($label) . '</span>'
-                . '<strong class="umysly-stats__value" data-stat="' . esc_attr($key) . '">–</strong>'
-                . '<span class="umysly-stats__note" data-stat-note="' . esc_attr($key) . '"></span></div>';
+        $cards_html = '<div class="umysly-stats__cards">';
+        foreach ($cards as $key => $card) {
+            $cards_html .= '<article class="umysly-stats__card ' . esc_attr($card[1]) . '" data-card="' . esc_attr($key) . '">'
+                . '<div class="umysly-stats__card-head"><span class="umysly-stats__icon">' . self::stat_icon($card[2]) . '</span>'
+                . '<span class="umysly-stats__label">' . esc_html($card[0]) . '</span></div>'
+                . '<strong class="umysly-stats__value" data-v="total">–</strong>'
+                . '<span class="umysly-stats__note" data-v="note"></span>'
+                . '<dl class="umysly-stats__split">'
+                . '<div><dt><i class="umysly-stats__dot is-calendar"></i>' . esc_html($card[3]) . '</dt><dd data-v="calendar">–</dd></div>'
+                . '<div><dt><i class="umysly-stats__dot is-general"></i>' . esc_html($card[4]) . '</dt><dd data-v="general">–</dd></div></dl>'
+                . '<div class="umysly-stats__tags" data-v="tags"></div></article>';
         }
-        $output .= '</div><div class="umysly-stats__charts">';
+        $cards_html .= '</div>';
 
-        $charts = array(
-            'masses' => 'Omše a úmysly po mesiacoch',
-            'fill' => 'Obsadenosť úmyslov po mesiacoch (%)',
-            'donations' => 'Milodary po mesiacoch (€)',
-            'general' => 'Odslúžené všeobecné úmysly po mesiacoch',
-        );
-        foreach ($charts as $key => $label) {
-            $output .= '<section class="umysly-stats__panel">'
-                . '<h3>' . esc_html($label) . '</h3>'
-                . '<div class="umysly-stats__canvas"><canvas data-chart="' . esc_attr($key) . '" role="img" aria-label="' . esc_attr($label) . '"></canvas></div>'
-                . '</section>';
-        }
+        $canvas = static function ($name, $label, $class = '') {
+            return '<div class="umysly-stats__canvas ' . esc_attr($class) . '" data-canvas="' . esc_attr($name) . '">'
+                . '<canvas data-chart="' . esc_attr($name) . '" role="img" aria-label="' . esc_attr($label) . '"></canvas></div>';
+        };
+        $select = static function ($attribute, $label, array $options) {
+            $html = '<label class="umysly-stats__field"><span>' . esc_html($label) . '</span><select ' . $attribute . '>';
+            foreach ($options as $value => $text) {
+                $html .= '<option value="' . esc_attr($value) . '">' . esc_html($text) . '</option>';
+            }
 
-        return $output . '</div>'
-            . '<section class="umysly-stats__panel"><h3>Prehľad po mesiacoch</h3>'
-            . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table"><thead><tr>'
-            . '<th scope="col">Mesiac</th><th scope="col">Omše</th><th scope="col">S úmyslom</th><th scope="col">Obsadenosť</th>'
-            . '<th scope="col">Milodary</th><th scope="col">Odslúžené všeobecné</th>'
-            . '</tr></thead><tbody data-umysly-stats-rows></tbody><tfoot data-umysly-stats-total></tfoot></table></div></section>'
-            . '</div>';
+            return $html . '</select></label>';
+        };
+        $toggle = static function ($attribute, array $options) {
+            $html = '<div class="umysly-stats__toggle" role="group">';
+            foreach (array_values($options) as $index => $text) {
+                $html .= '<button type="button" ' . $attribute . '="' . esc_attr(array_keys($options)[$index]) . '"'
+                    . ' aria-pressed="' . (0 === $index ? 'true' : 'false') . '">' . esc_html($text) . '</button>';
+            }
+
+            return $html . '</div>';
+        };
+        $panel = static function ($title, $lead, $body, $controls = '', $class = '') {
+            return '<section class="umysly-stats__panel ' . esc_attr($class) . '"><header class="umysly-stats__panel-head"><div>'
+                . '<h3>' . esc_html($title) . '</h3>' . ('' !== $lead ? '<p>' . esc_html($lead) . '</p>' : '') . '</div>'
+                . ('' !== $controls ? '<div class="umysly-stats__controls">' . $controls . '</div>' : '') . '</header>' . $body . '</section>';
+        };
+        $divider = static function ($title, $lead) {
+            return '<div class="umysly-stats__divider"><h3>' . esc_html($title) . '</h3><p>' . esc_html($lead) . '</p></div>';
+        };
+
+        $period_panels = $panel('Milodary po mesiacoch', 'Známe milodary z kalendárnych omší a všeobecných úmyslov.', $canvas('donations', 'Milodary po mesiacoch'), '', 'is-wide')
+            . $panel('Odslúžené úmysly po mesiacoch', 'Kalendárne omše a všeobecné úmysly spolu.', $canvas('intentions', 'Odslúžené úmysly po mesiacoch'))
+            . $panel('Všeobecné úmysly', 'Prijaté a odslúžené v mesiaci; čiara ukazuje, koľko ich na konci mesiaca čakalo.', $canvas('general', 'Všeobecné úmysly po mesiacoch'))
+            . $panel(
+                'Porovnanie',
+                'Zvoľte, čo porovnať a podľa čoho. Výsledok sa prepočíta hneď.',
+                '<div class="umysly-stats__callout" data-compare-summary></div>'
+                . '<div class="umysly-stats__compare"><div class="umysly-stats__canvas" data-canvas="compare"><canvas data-chart="compare" role="img" aria-label="Porovnanie skupín"></canvas></div>'
+                . '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table" data-compare-table><thead></thead><tbody></tbody></table></div></div>',
+                $select('data-compare-dimension', 'Porovnať podľa', array(
+                    'weekday' => 'Dni v týždni',
+                    'season' => 'Liturgické obdobia',
+                    'level' => 'Úroveň slávenia',
+                    'feast' => 'Konkrétne sviatky',
+                )) . $select('data-compare-metric', 'Metrika', array(
+                    'masses' => 'Počet odslúžených omší',
+                    'donations' => 'Súčet milodarov',
+                    'average' => 'Priemerný známy milodar',
+                    'general' => 'Odslúžené všeobecné úmysly',
+                )),
+                'is-wide'
+            )
+            . $panel('Výška milodarov', 'Koľko milodarov bolo v ktorom rozpätí.', $canvas('amounts', 'Rozdelenie výšky milodarov') . '<ul class="umysly-stats__facts" data-amount-facts></ul>')
+            . $panel('Kedy sa slúži najviac', 'Deň v týždni a mesiac v roku; súčet za všetky roky obdobia.', '<div class="umysly-stats__heatmap" data-heatmap></div>', $toggle('data-heatmap-metric', array(
+                'masses' => 'Omše',
+                'donations' => 'Milodary',
+                'average' => 'Priemer',
+            )))
+            . $panel('Čakanie na všeobecný úmysel', 'Od prijatia po odslúženie v zvolenom období.', '<div class="umysly-stats__waiting" data-waiting></div>', '', 'is-wide')
+            . $panel(
+                'Mesačný prehľad',
+                'Presné čísla za každý mesiac zvoleného obdobia.',
+                '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table" data-month-table><thead><tr>'
+                . '<th scope="col">Mesiac</th><th scope="col">Omše</th><th scope="col">Milodary z omší</th>'
+                . '<th scope="col">Všeobecné</th><th scope="col">Milodary všeobecných</th>'
+                . '<th scope="col">Priemer</th><th scope="col">Bez milodaru</th><th scope="col">Stav</th>'
+                . '</tr></thead><tbody></tbody><tfoot></tfoot></table></div>',
+                '',
+                'is-wide'
+            );
+
+        $history_panels = $panel('Vývoj po rokoch', 'Každý rok je jedna čiara; mesiace od januára po december.', $canvas('years', 'Vývoj po rokoch', 'is-tall'), $toggle('data-years-metric', array(
+            'donations' => 'Milodary',
+            'intentions' => 'Úmysly',
+        )), 'is-wide')
+            . $panel(
+                'Roky v číslach',
+                'Každý rok zvlášť, vedľa seba.',
+                '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table" data-year-table><thead><tr>'
+                . '<th scope="col">Rok</th><th scope="col">Úmysly spolu</th><th scope="col">Omše</th><th scope="col">Všeobecné</th>'
+                . '<th scope="col">Milodary</th><th scope="col">Priemerný milodar</th><th scope="col">Bez milodaru</th><th scope="col">Čakanie</th>'
+                . '</tr></thead><tbody></tbody></table></div>',
+                '',
+                'is-wide'
+            )
+            . $panel('Rekordy', 'Dokončené mesiace a roky; rozpracovaný mesiac a rok sa nepočítajú.', '<div class="umysly-stats__records" data-records></div>', '', 'is-wide')
+            . $panel(
+                'Kontrola kvality údajov',
+                'Záznamy, ktoré je dobré poznať pred čítaním čísel.',
+                '<div class="umysly-stats__table-wrap"><table class="umysly-stats__table is-text" data-quality-table><tbody></tbody></table></div>',
+                '',
+                'is-wide'
+            );
+
+        return self::header('Štatistiky', 'Odslúžené úmysly, milodary a čakanie všeobecných úmyslov.')
+            . '<div class="umysly-stats" data-umysly-stats data-chart-src="' . esc_url($chart_src) . '"'
+            . ' data-stats="' . esc_attr((string) wp_json_encode($stats)) . '">'
+            . $toolbar . '<div class="umysly-stats__body" data-stats-body>'
+            . $cards_html
+            . '<div class="umysly-stats__grid">' . $period_panels . '</div>'
+            . $divider('Celá história', 'Tieto údaje nezávisia od zvoleného obdobia.')
+            . '<div class="umysly-stats__grid">' . $history_panels . '</div>'
+            . '</div></div>';
     }
 
     /**
-     * The part of the figures that the browser needs; also sent after every change so the statistics stay current.
-     *
-     * @param array{months:array,years:string[],default_year:string,general:array<string,mixed>} $stats
-     * @return array<string, mixed>
+     * @param string $path SVG path data drawn on a 24 x 24 grid.
+     * @return string
      */
-    public static function stats_payload(array $stats)
+    private static function stat_icon($path)
     {
-        return array('months' => $stats['months'], 'years' => $stats['years'], 'general' => $stats['general']);
+        return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"'
+            . ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' . esc_attr($path) . '"/></svg>';
     }
 
     /**

@@ -211,8 +211,8 @@
   }
 
   function applyResult(data) {
-    if (data.stats) {
-      updateStats(data.stats);
+    if (data.stats_stale) {
+      updateStats();
     }
     if (data.panel_html) {
       replacePanel(data.month, data.panel_html);
@@ -1704,268 +1704,40 @@
     });
   }
 
-  // Section "Štatistiky": cards, charts and tables built from the figures in data-stats. Every change
-  // of the data sends fresh figures (see applyResult), so the section never shows old numbers.
+  // Section "Štatistiky": cards, charts and tables are drawn by assets/stats.js from figures the server
+  // calculates for the chosen period. A change of the data only marks the figures as old; they are
+  // fetched again when the section is shown.
   var statsRoot = root.querySelector("[data-umysly-stats]");
-  var statsData = statsRoot ? JSON.parse(statsRoot.getAttribute("data-stats")) : null;
-  var statsReady = false;
-  var statsRender = null;
-  var statsCharts = {};
+  var statsController = null;
+  var statsStale = false;
 
-  function updateStats(data) {
-    statsData = data;
-    if (statsRender) {
-      statsRender();
+  function updateStats() {
+    if (statsController) {
+      statsController.refresh();
+    } else {
+      statsStale = true;
     }
-  }
-
-  function loadChartLibrary(src) {
-    if (window.Chart) {
-      return Promise.resolve();
-    }
-    return new Promise(function (resolve, reject) {
-      var script = el("script", { src: src });
-      script.addEventListener("load", resolve);
-      script.addEventListener("error", reject);
-      document.head.appendChild(script);
-    });
-  }
-
-  function formatNumber(value) {
-    return Number(value).toLocaleString("sk-SK", { maximumFractionDigits: 2 });
-  }
-
-  function formatEuro(value) {
-    return formatNumber(value) + " €";
-  }
-
-  function shortMonth(month) {
-    var part = month.split("-");
-    return MONTH_NAMES[+part[1] - 1].slice(0, 3) + " " + part[0].slice(2);
   }
 
   function initStats() {
-    if (!statsRoot || statsReady) {
+    if (!statsRoot || statsController || !window.UmyslyStats) {
       return;
     }
-    statsReady = true;
-
-    var picker = statsRoot.querySelector("[data-umysly-stats-period]");
-    var palette = { dark: "#2c4a64", mid: "#537891", light: "#a9c4d4", gold: "#d9a441", green: "#4d8f68" };
-
-    function selectedMonths() {
-      var year = picker.value;
-      return statsData.months.filter(function (row) {
-        return year === "all" || row.month.indexOf(year + "-") === 0;
-      });
-    }
-
-    function sum(rows, key) {
-      return rows.reduce(function (total, row) {
-        return total + row[key];
-      }, 0);
-    }
-
-    function setText(selector, text) {
-      var node = statsRoot.querySelector(selector);
-      if (node) {
-        node.textContent = text;
-      }
-    }
-
-    function percent(part, whole) {
-      return whole ? Math.round((part / whole) * 100) : 0;
-    }
-
-    function days(value) {
-      if (value === null || value === undefined) {
-        return "";
-      }
-      return value === 1 ? "1 deň" : value + (value >= 2 && value <= 4 ? " dni" : " dní");
-    }
-
-    function fillTable(body, rows, cells) {
-      body.textContent = "";
-      rows.forEach(function (row) {
-        var tr = el("tr");
-        cells(row).forEach(function (text) {
-          tr.appendChild(el("td", { text: text }));
+    statsController = window.UmyslyStats.mount(statsRoot, {
+      chartSrc: statsRoot.getAttribute("data-chart-src"),
+      fetch: function (params) {
+        return request("umysly_admin_stats", params).then(function (json) {
+          if (json.success) {
+            return json.data;
+          }
+          throw new Error(json.data.message);
         });
-        body.appendChild(tr);
-      });
-    }
-
-    function renderFigures(rows) {
-      var masses = sum(rows, "masses");
-      var filled = sum(rows, "filled");
-      var general = statsData.general;
-      var served = sum(rows, "general_served");
-
-      setText('[data-stat="masses"]', formatNumber(masses));
-      setText('[data-stat-note="masses"]', "v " + rows.length + " mesiacoch");
-      setText('[data-stat="fill"]', masses ? percent(filled, masses) + " %" : "–");
-      setText('[data-stat-note="fill"]', formatNumber(filled) + " z " + formatNumber(masses) + " omší má úmysel");
-      // Average of the non-zero donations only, so Masses without a donation do not pull it down.
-      var donated = sum(rows, "donated");
-      setText('[data-stat="avgdonation"]', donated ? formatEuro(sum(rows, "donations") / donated) : "–");
-      setText(
-        '[data-stat-note="avgdonation"]',
-        donated ? "z " + formatNumber(donated) + " omší s milodarom" : "žiadne milodary",
-      );
-      setText('[data-stat="pending"]', formatNumber(general.pending));
-      setText(
-        '[data-stat-note="pending"]',
-        general.pending ? "čakajú v priemere " + days(general.avg_pending_days) : "nič nečaká",
-      );
-      setText('[data-stat="served"]', formatNumber(served));
-      setText('[data-stat-note="served"]', "v zvolenom období");
-      setText(
-        '[data-stat="wait"]',
-        served ? days(Math.round(sum(rows, "general_wait_days") / served)) : "–",
-      );
-      setText(
-        '[data-stat-note="wait"]',
-        served ? "všeobecného úmyslu od zadania po odslúženie (z " + formatNumber(served) + ")" : "zatiaľ nič odslúžené",
-      );
-
-      fillTable(statsRoot.querySelector("[data-umysly-stats-rows]"), rows, function (row) {
-        return [
-          monthLabel(row.month),
-          formatNumber(row.masses),
-          formatNumber(row.filled),
-          row.masses ? percent(row.filled, row.masses) + " %" : "–",
-          formatEuro(row.donations),
-          formatNumber(row.general_served),
-        ];
-      });
-
-      var foot = statsRoot.querySelector("[data-umysly-stats-total]");
-      foot.textContent = "";
-      var total = el("tr");
-      [
-        "Spolu",
-        formatNumber(masses),
-        formatNumber(filled),
-        masses ? percent(filled, masses) + " %" : "–",
-        formatEuro(sum(rows, "donations")),
-        formatNumber(served),
-      ].forEach(function (text) {
-        total.appendChild(el("th", { text: text }));
-      });
-      foot.appendChild(total);
-    }
-
-    function drawChart(name, type, labels, datasets, yMax, yUnit) {
-      var canvas = statsRoot.querySelector('[data-chart="' + name + '"]');
-      if (statsCharts[name]) {
-        statsCharts[name].destroy();
-      }
-      var reduce =
-        window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      var yScale = { beginAtZero: true, ticks: { precision: 0 } };
-      if (yMax) {
-        yScale.max = yMax;
-      }
-      statsCharts[name] = new window.Chart(canvas, {
-        type: type,
-        data: { labels: labels, datasets: datasets },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: reduce ? false : undefined,
-          plugins: {
-            legend: { display: datasets.length > 1 },
-            tooltip: {
-              callbacks: {
-                label: function (item) {
-                  return item.dataset.label + ": " + formatNumber(item.parsed.y) + (yUnit || "");
-                },
-              },
-            },
-          },
-          scales: { y: yScale },
-        },
-      });
-    }
-
-    function renderCharts(rows) {
-      var labels = rows.map(function (row) {
-        return shortMonth(row.month);
-      });
-      function column(key) {
-        return rows.map(function (row) {
-          return row[key];
-        });
-      }
-      drawChart("masses", "bar", labels, [
-        { label: "Omše", data: column("masses"), backgroundColor: palette.light },
-        { label: "S úmyslom", data: column("filled"), backgroundColor: palette.mid },
-      ]);
-      drawChart(
-        "fill",
-        "line",
-        labels,
-        [
-          {
-            label: "Obsadenosť",
-            data: rows.map(function (row) {
-              return percent(row.filled, row.masses);
-            }),
-            borderColor: palette.green,
-            backgroundColor: palette.green,
-            tension: 0.3,
-          },
-        ],
-        100,
-        " %",
-      );
-      drawChart(
-        "donations",
-        "line",
-        labels,
-        [
-          {
-            label: "Milodary (€)",
-            data: column("donations"),
-            borderColor: palette.dark,
-            backgroundColor: palette.gold,
-            tension: 0.3,
-          },
-        ],
-        0,
-        " €",
-      );
-      drawChart("general", "bar", labels, [
-        {
-          label: "Odslúžené všeobecné",
-          data: column("general_served"),
-          backgroundColor: palette.gold,
-        },
-      ]);
-    }
-
-    function render() {
-      var rows = selectedMonths();
-      renderFigures(rows);
-      if (window.Chart) {
-        renderCharts(rows);
-      }
-    }
-
-    statsRender = render;
-    picker.addEventListener("change", render);
-    render();
-    loadChartLibrary(statsRoot.getAttribute("data-chart-src")).then(
-      render,
-      function () {
-        statsRoot
-          .querySelectorAll(".umysly-stats__canvas")
-          .forEach(function (box) {
-            box.textContent = "Grafy sa nepodarilo načítať.";
-          });
       },
-    );
+    });
+    if (statsStale) {
+      statsStale = false;
+      statsController.refresh();
+    }
   }
 
   root.addEventListener("umysly:section", function (event) {

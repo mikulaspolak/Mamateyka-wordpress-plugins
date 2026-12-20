@@ -51,7 +51,9 @@ class Umysly_Admin_Frontend
 
         self::remember_page($page_id);
         wp_enqueue_style('umysly-admin');
+        wp_enqueue_style('umysly-stats');
         wp_enqueue_script('umysly-public');
+        wp_enqueue_script('umysly-stats');
         wp_enqueue_script('umysly-admin');
 
         $today = wp_date('Y-m-d');
@@ -65,7 +67,7 @@ class Umysly_Admin_Frontend
             'kalendar' => Umysly_Admin_Views::header('Kalendár omší') . Umysly_Renderer::widget($months, array('mode' => 'admin', 'today' => $today)),
             'vseobecne' => self::general_html(),
             'statistiky' => Umysly_Admin_Views::stats_section(
-                Umysly_Stats::build($all_days, Umysly_General::all(), $today),
+                self::stats_data(null, null, $all_days),
                 UMYSLY_PLUGIN_URL . 'assets/vendor/chart.umd.js?ver=4.4.7'
             ),
             'tlac' => self::print_html($all_days, $today),
@@ -211,7 +213,7 @@ class Umysly_Admin_Frontend
      */
     public static function register_ajax()
     {
-        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'print_general', 'save_general', 'delete_general', 'restore_general', 'restore_mass', 'serve_general', 'unserve_general') as $operation) {
+        foreach (array('save_mass', 'delete_mass', 'save_day', 'print', 'print_general', 'save_general', 'delete_general', 'restore_general', 'restore_mass', 'serve_general', 'unserve_general', 'stats') as $operation) {
             add_action('wp_ajax_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
             add_action('wp_ajax_nopriv_umysly_admin_' . $operation, array(__CLASS__, 'ajax_' . $operation));
         }
@@ -530,7 +532,7 @@ class Umysly_Admin_Frontend
         wp_send_json_success(array(
             'message' => $message,
             'undo' => $undo,
-            'stats' => self::stats_payload(),
+            'stats_stale' => true,
             'general_id' => $general_id,
             'general_html' => self::general_html(),
             'print_html' => self::print_html(),
@@ -539,11 +541,38 @@ class Umysly_Admin_Frontend
     }
 
     /**
-     * @return array<string, mixed> Current figures for the statistics section.
+     * Figures of the statistics section for one period (see Umysly_Stats::build()).
+     *
+     * @return void
      */
-    private static function stats_payload()
+    public static function ajax_stats()
     {
-        return Umysly_Admin_Views::stats_payload(Umysly_Stats::build(Umysly_DB::get_days(), Umysly_General::all(), wp_date('Y-m-d')));
+        self::guard();
+
+        wp_send_json_success(self::stats_data(self::post('from'), self::post('to')));
+    }
+
+    /**
+     * @param string|null $from YYYY-MM-DD; null opens the last 365 days, '' the whole history.
+     * @param string|null $to
+     * @param array<string, array>|null $days All days; loaded when omitted.
+     * @return array<string, mixed>
+     */
+    private static function stats_data($from = null, $to = null, $days = null)
+    {
+        $now = new DateTimeImmutable('now', wp_timezone());
+        if (null === $from) {
+            $from = $now->modify('-364 days')->format('Y-m-d');
+            $to = $now->format('Y-m-d');
+        }
+
+        return Umysly_Stats::build(
+            null === $days ? Umysly_DB::get_days() : $days,
+            Umysly_General::all(),
+            $now->format('Y-m-d H:i'),
+            '' === $from ? null : $from,
+            '' === $to ? null : $to
+        );
     }
 
     /**
@@ -777,7 +806,7 @@ class Umysly_Admin_Frontend
         wp_send_json_success(array(
             'message' => $message,
             'undo' => $undo,
-            'stats' => self::stats_payload(),
+            'stats_stale' => true,
             'month' => $month,
             'date' => $date,
             'panel_html' => Umysly_Renderer::month_panel($month, $days, array('mode' => 'admin', 'today' => wp_date('Y-m-d')), false),

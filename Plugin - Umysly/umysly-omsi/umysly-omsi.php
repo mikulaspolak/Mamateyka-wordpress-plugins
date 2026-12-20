@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Úmysly svätých omší
  * Description: Úmysly svätých omší a liturgický kalendár farnosti uložené v databáze. Verejný výpis a heslom chránená správa cez shortcody.
- * Version:     1.21.0
+ * Version:     1.23.0
  * Requires at least: 5.9
  * Requires PHP: 8.0
  * Author:      Mikulas Polak
@@ -11,6 +11,8 @@
  * Text Domain: umysly-omsi
  *
  * Changelog:
+ *   1.23.0 - Release package generated.
+ *   1.22.0 - Release package generated.
  *   1.21.0 - Release package generated.
  *   1.20.0 - Release package generated.
  *   1.19.0 - Release package generated.
@@ -41,8 +43,8 @@ if (! defined('ABSPATH')) {
 
 define('UMYSLY_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('UMYSLY_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('UMYSLY_VERSION', '1.21.0');
-define('UMYSLY_DB_VERSION', '1.21.0');
+define('UMYSLY_VERSION', '1.23.0');
+define('UMYSLY_DB_VERSION', '1.23.0');
 define('UMYSLY_CRON_HOOK', 'umysly_daily_maintenance');
 
 foreach (
@@ -105,9 +107,11 @@ Umysly_Admin_Frontend::register_ajax();
 add_action('wp_enqueue_scripts', function () {
     wp_enqueue_style('umysly-public', UMYSLY_PLUGIN_URL . 'assets/public.css', array(), UMYSLY_VERSION);
     wp_register_style('umysly-admin', UMYSLY_PLUGIN_URL . 'assets/admin.css', array('umysly-public'), UMYSLY_VERSION);
+    wp_register_style('umysly-stats', UMYSLY_PLUGIN_URL . 'assets/stats.css', array('umysly-admin'), UMYSLY_VERSION);
     wp_register_style('umysly-gate', UMYSLY_PLUGIN_URL . 'assets/gate.css', array(), UMYSLY_VERSION);
     wp_register_script('umysly-public', UMYSLY_PLUGIN_URL . 'assets/public.js', array(), UMYSLY_VERSION, true);
-    wp_register_script('umysly-admin', UMYSLY_PLUGIN_URL . 'assets/admin.js', array('umysly-public'), UMYSLY_VERSION, true);
+    wp_register_script('umysly-stats', UMYSLY_PLUGIN_URL . 'assets/stats.js', array(), UMYSLY_VERSION, true);
+    wp_register_script('umysly-admin', UMYSLY_PLUGIN_URL . 'assets/admin.js', array('umysly-public', 'umysly-stats'), UMYSLY_VERSION, true);
 });
 
 // Password form styling and the admin stylesheet in <head> of the admin page (runs after the registration above).
