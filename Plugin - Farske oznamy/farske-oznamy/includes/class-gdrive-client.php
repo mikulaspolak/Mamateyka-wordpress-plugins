@@ -786,8 +786,10 @@ class Oznamy_GDrive_Client
     }
 
     /**
-     * Find the Google Doc named "Oznamy" inside $subfolder_id.
-     * Falls back to the first Google Doc in the folder if no exact match is found.
+     * Find the best matching Google Doc inside $subfolder_id.
+     *
+     * Preference order: exact "Oznamy", name starting with "Oznamy",
+     * name containing "Oznamy", then the first Google Doc.
      *
      * @return string|null Doc ID, or null if none found.
      */
@@ -800,17 +802,7 @@ class Oznamy_GDrive_Client
         );
         $files = $list_result['files'] ?? array();
 
-        foreach ($files as $file) {
-            if (0 === strcasecmp(trim((string) ($file['name'] ?? '')), 'Oznamy')) {
-                return (string) $file['id'];
-            }
-        }
-
-        if (! empty($files)) {
-            return (string) $files[0]['id'];
-        }
-
-        return null;
+        return self::select_doc_id_from_files($files);
     }
 
     /**
@@ -830,14 +822,45 @@ class Oznamy_GDrive_Client
             return new WP_Error('oznamy_archive_doc_list_failed', implode(' ', $list_result['debug']['errors']));
         }
 
-        $files = $list_result['files'] ?? array();
+        return self::select_doc_id_from_files($list_result['files'] ?? array());
+    }
+
+    /**
+     * Select a Google Doc by name preference.
+     *
+     * @param array<int, array{id:string,name?:string}> $files
+     * @return string|null
+     */
+    private static function select_doc_id_from_files($files)
+    {
+        $prefix_match = null;
+        $contains_match = null;
+
         foreach ($files as $file) {
-            if (0 === strcasecmp(trim((string) ($file['name'] ?? '')), 'Oznamy')) {
-                return (string) $file['id'];
+            $name = trim((string) ($file['name'] ?? ''));
+            if (0 === strcasecmp($name, 'Oznamy')) {
+                return (string) ($file['id'] ?? '');
             }
         }
 
-        return ! empty($files) ? (string) $files[0]['id'] : null;
+        foreach ($files as $file) {
+            $name = trim((string) ($file['name'] ?? ''));
+            if (null === $prefix_match && 0 === strncasecmp($name, 'Oznamy', 6)) {
+                $prefix_match = (string) ($file['id'] ?? '');
+            }
+            if (null === $contains_match && false !== stripos($name, 'Oznamy')) {
+                $contains_match = (string) ($file['id'] ?? '');
+            }
+        }
+
+        if (null !== $prefix_match) {
+            return $prefix_match;
+        }
+        if (null !== $contains_match) {
+            return $contains_match;
+        }
+
+        return ! empty($files) ? (string) ($files[0]['id'] ?? '') : null;
     }
 
     const PDF_MIME_TYPE = 'application/pdf';

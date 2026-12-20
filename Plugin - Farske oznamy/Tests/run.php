@@ -309,6 +309,59 @@ $tests['normal shortcode passes Drive modification time'] = function () {
     );
 };
 
+$tests['document selection prefers exact Oznamy name'] = function () {
+    $files = array(
+        array('id' => 'contains', 'name' => 'Farské oznamy 2026'),
+        array('id' => 'prefix', 'name' => 'Oznamy 2026'),
+        array('id' => 'exact', 'name' => '  OZNAMY  '),
+    );
+
+    test_assert_same(
+        'exact',
+        invoke_private(Oznamy_GDrive_Client::class, 'select_doc_id_from_files', array($files)),
+        'Exact Oznamy name was not preferred'
+    );
+};
+
+$tests['document selection prefers prefix before contains'] = function () {
+    $files = array(
+        array('id' => 'contains', 'name' => 'Farské oznamy 2026'),
+        array('id' => 'prefix', 'name' => 'oznamy_2026'),
+    );
+
+    test_assert_same(
+        'prefix',
+        invoke_private(Oznamy_GDrive_Client::class, 'select_doc_id_from_files', array($files)),
+        'Oznamy prefix was not preferred'
+    );
+};
+
+$tests['document selection uses contains before first file'] = function () {
+    $files = array(
+        array('id' => 'fallback', 'name' => 'Iný dokument'),
+        array('id' => 'contains', 'name' => 'Farské OZNAMY 2026'),
+    );
+
+    test_assert_same(
+        'contains',
+        invoke_private(Oznamy_GDrive_Client::class, 'select_doc_id_from_files', array($files)),
+        'Oznamy substring was not preferred'
+    );
+};
+
+$tests['document selection falls back to first file'] = function () {
+    $files = array(
+        array('id' => 'fallback', 'name' => 'Iný dokument'),
+        array('id' => 'later', 'name' => 'Ďalší dokument'),
+    );
+
+    test_assert_same(
+        'fallback',
+        invoke_private(Oznamy_GDrive_Client::class, 'select_doc_id_from_files', array($files)),
+        'First Google Doc was not used as fallback'
+    );
+};
+
 $failed = 0;
 foreach ($tests as $name => $test) {
     try {
