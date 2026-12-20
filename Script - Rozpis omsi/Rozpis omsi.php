@@ -860,9 +860,12 @@ if (!function_exists('rozpis_omsi_shortcode')) {
         }
 
         if (!empty($event['start']['dateTime'])) {
-          $event_date = (new DateTimeImmutable($event['start']['dateTime']))
-            ->setTimezone($timezone)
-            ->format('Y-m-d');
+          $event_datetime = (new DateTimeImmutable($event['start']['dateTime']))
+            ->setTimezone($timezone);
+          if ($event_datetime->format('H:i') === '00:00') {
+            $event_datetime = $event_datetime->modify('-1 day');
+          }
+          $event_date = $event_datetime->format('Y-m-d');
         } else {
           $event_date = substr($event['start']['date'], 0, 10);
         }
@@ -996,6 +999,25 @@ if (!function_exists('rozpis_omsi_shortcode')) {
       weekday: weekdays[values.weekday],
       hour: Number(values.hour),
       minute: Number(values.minute),
+    };
+  }
+
+  function getEventDisplayParts(date) {
+    const parts = getSiteDateTimeParts(date);
+    if (parts.hour !== 0 || parts.minute !== 0) {
+      return parts;
+    }
+
+    const previousDate = new Date(
+      Date.UTC(parts.year, parts.month - 1, parts.day - 1),
+    );
+    return {
+      year: previousDate.getUTCFullYear(),
+      month: previousDate.getUTCMonth() + 1,
+      day: previousDate.getUTCDate(),
+      weekday: previousDate.getUTCDay(),
+      hour: 24,
+      minute: 0,
     };
   }
 
@@ -1177,7 +1199,11 @@ if (!function_exists('rozpis_omsi_shortcode')) {
   }
 
   function getMassLabel(dt) {
-    const parts = getSiteDateTimeParts(dt);
+    const parts = getEventDisplayParts(dt);
+    if (parts.hour === 24 && parts.minute === 0) {
+      return "polnočná";
+    }
+
     const totalMin = parts.hour * 60 + parts.minute;
     const match = MASS_LABELS.find(
       (m) =>
@@ -1190,7 +1216,10 @@ if (!function_exists('rozpis_omsi_shortcode')) {
   }
 
   function formatEventTime(dt) {
-    const parts = getSiteDateTimeParts(dt);
+    const parts = getEventDisplayParts(dt);
+    if (parts.hour === 24) {
+      return "24:00";
+    }
     return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
   }
 
@@ -1467,7 +1496,7 @@ if (!function_exists('rozpis_omsi_shortcode')) {
 
       let eventDate;
       if (event.start.dateTime) {
-        const parts = getSiteDateTimeParts(new Date(event.start.dateTime));
+        const parts = getEventDisplayParts(new Date(event.start.dateTime));
         eventDate = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
       } else {
         eventDate = event.start.date.slice(0, 10);
