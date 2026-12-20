@@ -67,6 +67,16 @@ function nastenka_markup()
       <h1 class="nast-mass-title" id="nast-mass-title">Práve prebieha svätá omša</h1>
       <p class="nast-mass-label">MAMATEYKA · PETRŽALKA</p>
     </div>
+    <div class="nast-mass-priests" id="nast-mass-priests" aria-label="Kňazi počas omše">
+      <div class="nast-mass-priest-row" id="nast-mass-celebrant-row" hidden>
+        <span class="nast-mass-priest-role">Omša</span>
+        <span class="nast-mass-priest-name" id="nast-mass-celebrant"></span>
+      </div>
+      <div class="nast-mass-priest-row" id="nast-mass-confessors-row" hidden>
+        <span class="nast-mass-priest-role">Spoveď</span>
+        <span class="nast-mass-priest-name" id="nast-mass-confessors"></span>
+      </div>
+    </div>
   </section>
   <div class="nast-night-screen" aria-hidden="true"></div>
 </div>
@@ -212,6 +222,44 @@ function nastenka_css()
     font-size: clamp(0.75rem, 1.3vw, 1.1rem);
     font-weight: 500;
     letter-spacing: 0.18em;
+  }
+
+  #nastenka .nast-mass-priests {
+    position: absolute;
+    right: clamp(24px, 8vw, 100px);
+    bottom: clamp(24px, 5vh, 64px);
+    left: clamp(24px, 8vw, 100px);
+    width: min(calc(100% - clamp(48px, 16vw, 200px)), 48em);
+    margin: 0 auto;
+    padding: clamp(15px, 2.2vh, 26px) clamp(18px, 3vw, 40px);
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
+    color: rgba(255, 255, 255, 0.72);
+    font-size: clamp(0.75rem, 1.45vw, 1.15rem);
+    line-height: 1.45;
+  }
+
+  #nastenka .nast-mass-priest-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.75em;
+  }
+
+  #nastenka .nast-mass-priest-row + .nast-mass-priest-row {
+    margin-top: 0.45em;
+  }
+
+  #nastenka .nast-mass-priest-role {
+    flex: 0 0 auto;
+    color: rgba(255, 255, 255, 0.38);
+    font-size: 0.78em;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  #nastenka .nast-mass-priest-name {
+    color: rgba(255, 255, 255, 0.78);
+    font-weight: 500;
   }
 
   #nastenka.nast-idle {
@@ -1107,6 +1155,10 @@ function nastenka_js()
 
     var rozpisSlot = document.getElementById("nast-rozpis-slot");
     var massTitle = document.getElementById("nast-mass-title");
+    var celebrantEl = document.getElementById("nast-mass-celebrant");
+    var celebrantRow = document.getElementById("nast-mass-celebrant-row");
+    var confessorsEl = document.getElementById("nast-mass-confessors");
+    var confessorsRow = document.getElementById("nast-mass-confessors-row");
     var defaultMassTitle = massTitle ? massTitle.textContent : "";
     var updateMassScreen = function () {
       if (!rozpisSlot) return;
@@ -1120,6 +1172,24 @@ function nastenka_js()
             ? "Práve prebieha " + serviceName.toLocaleLowerCase("sk-SK")
             : defaultMassTitle;
       }
+
+      var celebrantName = "";
+      var confessorNames = [];
+      if (liveEvent) {
+        var celebrant = liveEvent.querySelector(".service-main .name");
+        celebrantName = celebrant ? celebrant.textContent.trim() : "";
+        confessorNames = Array.from(
+          liveEvent.querySelectorAll(".confession-person-name"),
+          function (el) {
+            return el.textContent.trim();
+          },
+        ).filter(Boolean);
+      }
+      if (celebrantEl) celebrantEl.textContent = celebrantName;
+      if (celebrantRow) celebrantRow.hidden = !celebrantName;
+      if (confessorsEl) confessorsEl.textContent = confessorNames.join(" · ");
+      if (confessorsRow) confessorsRow.hidden = !confessorNames.length;
+
       root.classList.toggle("nast-mass-active", showMassScreen);
     };
     if (rozpisSlot && window.MutationObserver) {
