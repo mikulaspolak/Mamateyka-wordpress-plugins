@@ -11,6 +11,8 @@
 
   var root = null;
   var imageEl = null;
+  var fullImageEl = null;
+  var imageWrapEl = null;
   var closeBtn = null;
   var prevBtn = null;
   var nextBtn = null;
@@ -66,10 +68,24 @@
       "\u203a"
     );
 
+    imageWrapEl = document.createElement("div");
+    imageWrapEl.id = "oznamy-lightbox-image-wrap";
+
     imageEl = document.createElement("img");
     imageEl.id = "oznamy-lightbox-img";
     imageEl.alt = "";
     imageEl.decoding = "async";
+    imageEl.draggable = false;
+
+    fullImageEl = document.createElement("img");
+    fullImageEl.id = "oznamy-lightbox-img-full";
+    fullImageEl.alt = "";
+    fullImageEl.setAttribute("aria-hidden", "true");
+    fullImageEl.decoding = "async";
+    fullImageEl.draggable = false;
+
+    imageWrapEl.appendChild(imageEl);
+    imageWrapEl.appendChild(fullImageEl);
 
     counterEl = document.createElement("div");
     counterEl.id = "oznamy-lightbox-counter";
@@ -77,7 +93,7 @@
 
     root.appendChild(closeBtn);
     root.appendChild(prevBtn);
-    root.appendChild(imageEl);
+    root.appendChild(imageWrapEl);
     root.appendChild(nextBtn);
     root.appendChild(counterEl);
     root.appendChild(buildPdfLink());
@@ -197,6 +213,10 @@
 
     imageEl.alt = item.getAttribute("data-alt") || "";
     imageEl.style.width = "";
+    fullImageEl.classList.remove("is-visible");
+    fullImageEl.onload = null;
+    fullImageEl.onerror = null;
+    fullImageEl.removeAttribute("src");
     updatePdfLink(item);
     var heightLimit = item.getAttribute("data-pdf") ? "(100vh - 140px)" : "90vh";
     if (placeholder && placeholder !== fullSrc) {
@@ -210,21 +230,31 @@
       imageEl.classList.add("is-loading");
       imageEl.src = placeholder;
 
-      var loader = new Image();
-      loader.onload = function () {
+      fullImageEl.onload = function () {
         if (token !== loadToken) {
           return;
         }
-        imageEl.style.width = "";
-        imageEl.classList.remove("is-loading");
-        imageEl.src = fullSrc;
+
+        var reveal = function () {
+          if (token !== loadToken) {
+            return;
+          }
+          imageEl.classList.remove("is-loading");
+          fullImageEl.classList.add("is-visible");
+        };
+
+        if (typeof fullImageEl.decode === "function") {
+          fullImageEl.decode().then(reveal, reveal);
+        } else {
+          reveal();
+        }
       };
-      loader.onerror = function () {
+      fullImageEl.onerror = function () {
         if (token === loadToken) {
           imageEl.classList.remove("is-loading");
         }
       };
-      loader.src = fullSrc;
+      fullImageEl.src = fullSrc;
     } else {
       imageEl.classList.remove("is-loading");
       imageEl.src = fullSrc;
@@ -278,6 +308,10 @@
     root.classList.remove("has-pdf");
     imageEl.removeAttribute("src");
     imageEl.style.width = "";
+    fullImageEl.classList.remove("is-visible");
+    fullImageEl.onload = null;
+    fullImageEl.onerror = null;
+    fullImageEl.removeAttribute("src");
     document.body.style.overflow = savedBodyOverflow;
     document.removeEventListener("keydown", onLightboxKeydown, true);
 
