@@ -601,8 +601,10 @@ class Oznamy_Shortcode
             return false;
         }
 
-        $rows = array();
+        $items = array();
         $current_row = null;
+        $current_section = null;
+        $has_row = false;
         $last_consumed = $start_index;
 
         for ($index = $start_index + 1, $count = count($nodes); $index < $count; ++$index) {
@@ -613,7 +615,7 @@ class Oznamy_Shortcode
             }
 
             if (self::is_empty_paragraph($node)) {
-                if (null !== $current_row) {
+                if (null !== $current_row || null !== $current_section) {
                     $last_consumed = $index;
                 }
                 continue;
@@ -622,7 +624,11 @@ class Oznamy_Shortcode
             $date = self::get_modern_calendar_date($node, $node_texts[$index] ?? '');
             if (false !== $date) {
                 if (null !== $current_row) {
-                    $rows[] = $current_row;
+                    $items[] = array('row' => $current_row);
+                }
+                if (null !== $current_section) {
+                    $items[] = array('section' => $current_section);
+                    $current_section = null;
                 }
                 $current_row = array(
                     'day' => $date['day'],
@@ -630,15 +636,35 @@ class Oznamy_Shortcode
                     'weekday' => $date['weekday'],
                     'events' => array(),
                 );
+                $has_row = true;
                 $last_consumed = $index;
                 continue;
             }
 
             if (self::is_modern_calendar_event($node, $node_texts[$index] ?? '')) {
-                if (null === $current_row) {
+                if (null !== $current_section) {
+                    $current_section['events'][] = $node;
+                } elseif (null !== $current_row) {
+                    $current_row['events'][] = $node;
+                } else {
                     return false;
                 }
-                $current_row['events'][] = $node;
+                $last_consumed = $index;
+                continue;
+            }
+
+            if (self::is_modern_calendar_subheading($node)) {
+                if (null !== $current_row) {
+                    $items[] = array('row' => $current_row);
+                    $current_row = null;
+                }
+                if (null !== $current_section) {
+                    $items[] = array('section' => $current_section);
+                }
+                $current_section = array(
+                    'title' => $node,
+                    'events' => array(),
+                );
                 $last_consumed = $index;
                 continue;
             }
@@ -647,9 +673,12 @@ class Oznamy_Shortcode
         }
 
         if (null !== $current_row) {
-            $rows[] = $current_row;
+            $items[] = array('row' => $current_row);
         }
-        if (empty($rows)) {
+        if (null !== $current_section) {
+            $items[] = array('section' => $current_section);
+        }
+        if (! $has_row || empty($items)) {
             return false;
         }
 
@@ -659,7 +688,26 @@ class Oznamy_Shortcode
             . esc_html($node_texts[$start_index] ?? '')
             . '</div>';
 
-        foreach ($rows as $row) {
+        foreach ($items as $item) {
+            if (isset($item['section'])) {
+                $section = $item['section'];
+                $output .= '<div class="oznamy-modern-calendar-section">'
+                    . '<div class="oznamy-modern-calendar-section-title">' . $section['title'] . '</div>'
+                    . '<div class="oznamy-modern-calendar-section-events">';
+
+                foreach ($section['events'] as $event) {
+                    $event_content = self::remove_modern_heading_prefix($event, '•', '');
+                    if (false === $event_content) {
+                        $event_content = $event;
+                    }
+                    $output .= '<div class="oznamy-modern-calendar-event">' . $event_content . '</div>';
+                }
+
+                $output .= '</div></div>';
+                continue;
+            }
+
+            $row = $item['row'];
             $output .= '<div class="oznamy-modern-calendar-row">'
                 . '<div class="oznamy-modern-calendar-date">'
                 . '<span class="oznamy-modern-calendar-day">' . esc_html($row['day']) . '</span>'
@@ -681,6 +729,24 @@ class Oznamy_Shortcode
         }
 
         return $output . '</div>';
+    }
+
+    /**
+     * Recognize a calendar subheading without tying it to a specific phrase.
+     *
+     * @param string $node
+     * @return bool
+     */
+    private static function is_modern_calendar_subheading($node)
+    {
+        if (preg_match('/^<h[1-6]\b/i', $node)) {
+            return true;
+        }
+
+        return (bool) preg_match(
+            '/^<p\b[^>]*>\s*(?:<strong\b[^>]*>.*<\/strong>\s*)+<\/p\s*>$/is',
+            $node
+        );
     }
 
     /**

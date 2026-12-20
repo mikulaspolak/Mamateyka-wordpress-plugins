@@ -499,6 +499,30 @@
   grid-column: 1 / -1;
 }
 
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section {
+  grid-column: 1 / -1;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid #d5e8f1;
+}
+
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title {
+  font-weight: 700;
+}
+
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title p,
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title h1,
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title h2,
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title h3,
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title h4,
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title h5,
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-title h6 {
+  margin: 0;
+}
+
+.oznamy-content.oznamy-modern .oznamy-modern-calendar-section-events {
+  padding: 0.2rem 0.35rem;
+}
+
 .oznamy-content.oznamy-modern .oznamy-modern-calendar-row {
   display: grid;
   grid-column: 1 / -1;
@@ -603,6 +627,10 @@
 
   .oznamy-content.oznamy-modern .oznamy-modern-calendar-title {
     padding: 0.45rem 0.6rem;
+  }
+
+  .oznamy-content.oznamy-modern .oznamy-modern-calendar-section {
+    padding: 0.55rem;
   }
 
   .oznamy-content.oznamy-modern .oznamy-modern-calendar-row {

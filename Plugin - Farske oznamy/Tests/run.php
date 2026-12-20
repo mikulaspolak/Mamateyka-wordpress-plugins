@@ -46,6 +46,21 @@ function wp_mkdir_p($dir)
     return is_dir($dir) || mkdir($dir, 0777, true);
 }
 
+function esc_html($text)
+{
+    return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function wp_html_split($html)
+{
+    return array((string) $html);
+}
+
+function wp_strip_all_tags($html)
+{
+    return strip_tags((string) $html);
+}
+
 function add_query_arg($args, $url)
 {
     $separator = false === strpos($url, '?') ? '?' : '&';
@@ -359,6 +374,66 @@ $tests['document selection falls back to first file'] = function () {
         'fallback',
         invoke_private(Oznamy_GDrive_Client::class, 'select_doc_id_from_files', array($files)),
         'First Google Doc was not used as fallback'
+    );
+};
+
+$tests['calendar includes a bold subheading and its events'] = function () {
+    $nodes = array(
+        '<p><strong>Liturgický kalendár</strong></p>',
+        '<p><strong>Vianoce 2026</strong></p>',
+        '<ul class="oznamy-list-lvl-0"><li>od 24.12. do 8.1.2027</li></ul>',
+        '<p><strong>27</strong><strong>. december</strong> - nedeľa</p>',
+        '<ul class="oznamy-list-lvl-0"><li>PRVÁ NEDEĽA PO NARODENÍ PÁNA</li></ul>',
+    );
+    $node_texts = array(
+        'Liturgický kalendár',
+        'Vianoce 2026',
+        'od 24.12. do 8.1.2027',
+        '27. december - nedeľa',
+        'PRVÁ NEDEĽA PO NARODENÍ PÁNA',
+    );
+    $section_headings = array(false, false, false, false, false);
+    $end_index = 0;
+
+    $output = invoke_private(
+        Oznamy_Shortcode::class,
+        'format_modern_calendar',
+        array($nodes, 0, &$end_index, $node_texts, $section_headings)
+    );
+
+    test_assert(false !== strpos($output, 'oznamy-modern-calendar-section'), 'Calendar subheading wrapper is missing');
+    test_assert(false !== strpos($output, 'Vianoce 2026'), 'Calendar subheading text is missing');
+    test_assert(false !== strpos($output, 'od 24.12. do 8.1.2027'), 'Event below subheading is missing');
+    test_assert(false !== strpos($output, 'december'), 'Calendar date after subheading is missing');
+    test_assert_same(4, $end_index, 'Calendar did not consume the expected nodes');
+};
+
+$tests['calendar without a date remains unchanged'] = function () {
+    $nodes = array(
+        '<p><strong>Liturgický kalendár</strong></p>',
+        '<p><strong>Vianoce 2026</strong></p>',
+    );
+    $node_texts = array('Liturgický kalendár', 'Vianoce 2026');
+    $section_headings = array(false, false);
+    $end_index = 0;
+
+    $output = invoke_private(
+        Oznamy_Shortcode::class,
+        'format_modern_calendar',
+        array($nodes, 0, &$end_index, $node_texts, $section_headings)
+    );
+
+    test_assert_same(false, $output, 'Calendar without a date was formatted');
+};
+
+$tests['calendar recognizes heading tags as subheadings'] = function () {
+    test_assert(
+        invoke_private(Oznamy_Shortcode::class, 'is_modern_calendar_subheading', array('<h2>Advent</h2>')),
+        'Heading tag was not recognized as a calendar subheading'
+    );
+    test_assert(
+        ! invoke_private(Oznamy_Shortcode::class, 'is_modern_calendar_subheading', array('<p>Bežný odsek</p>')),
+        'Plain paragraph was recognized as a calendar subheading'
     );
 };
 
